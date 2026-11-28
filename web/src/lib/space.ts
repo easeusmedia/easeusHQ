@@ -518,8 +518,9 @@ export const isParked = (stage: { name: string; role?: string | null }) => roleO
 // After a reply (Abhishek, 20 Nov 2026), kept with a lead's fill-ins (vars)
 // under names no {{Variable}} can have: what they wrote back, pasted in, and
 // where; and, parked for later, the day to reach out again (a reminder goes
-// to whoever has the lead that day: lib/parkedReminders) and the day it went.
-export const AFTER = { reply: "reply:text", replyOn: "reply:on", until: "parked:until", told: "parked:told" } as const;
+// to whoever has the lead from that day: lib/parkedReminders) and the
+// reminder notice it has now (told: the day it went, before 28 Nov 2026).
+export const AFTER = { reply: "reply:text", replyOn: "reply:on", until: "parked:until", told: "parked:told", notice: "parked:notice" } as const;
 // more than one reply, one per platform they wrote back on, each with who
 // wrote it: their email, or their Instagram or LinkedIn username (Abhishek,
 // 21 Nov 2026). The first keeps AFTER's names, the next add ":2", ":3"
@@ -537,12 +538,14 @@ export function replyCount(vars: Record<string, unknown>): number {
   }
   return n;
 }
-// the parked leads due a reminder: still parked, their day come, not yet reminded of that day
-export function dueReminders<L extends { vars: unknown; stage: { name: string; role?: string | null } }>(leads: L[], today: string): L[] {
+// The parked leads due a reminder today, every day until they leave Parked
+// for later (Abhishek, 28 Nov 2026: a hard rule, cleared it comes back the
+// next day): from their day to reach out again, or with none, from the day
+// after they were parked (since: that day, yyyy-mm-dd)
+export function dueReminders<L extends { vars: unknown; since: string; stage: { name: string; role?: string | null } }>(leads: L[], today: string): L[] {
   return leads.filter((l) => {
-    const v = (l.vars ?? {}) as Record<string, unknown>;
-    const until = v[AFTER.until];
-    return isParked(l.stage) && typeof until === "string" && until <= today && v[AFTER.told] !== until;
+    const until = ((l.vars ?? {}) as Record<string, unknown>)[AFTER.until];
+    return isParked(l.stage) && (typeof until === "string" && until ? until <= today : l.since < today);
   });
 }
 

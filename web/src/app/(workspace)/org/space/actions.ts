@@ -52,6 +52,8 @@ import {
   type Opener,
 } from "@/lib/space";
 import { DEAD_STAGE, makeSheet, movedValues, SHEET_STAGE } from "@/lib/leadSheet";
+import { leadLine, leadTerms } from "@/lib/leadSearch";
+import { callClaude, HAIKU } from "@/lib/ai";
 
 // A department's pages: sections, portals, boards, and the leads on them.
 // Every action re-reads who's asking (never trusting the client), checks
@@ -1082,6 +1084,41 @@ export async function moveLeadTo(id: string, toBoardId: string): Promise<Done> {
     return {};
   } catch (err) {
     return failed(err, "That lead couldn't be moved. Try again.");
+  }
+}
+
+// A search box's Ask AI (Abhishek, 28 Nov 2026: "integrate the AI"): what
+// was typed (a name half remembered, or a description: "the career podcast
+// with two women from the UK") and the board's leads, a short line each; it
+// answers with the ones meant, best first, at most five. Haiku, metered
+// (lib/ai): about 5 cents on the biggest tab (486 leads).
+export async function findLeadsWithAI(boardId: string, query: string): Promise<Done & { ids?: string[] }> {
+  const q = query.trim().slice(0, 300);
+  if (!q) return { ids: [] };
+  const board = await prisma.space.findUnique({
+    where: { id: boardId },
+    select: { teamId: true, kind: true, fields: { select: { id: true, kind: true, options: { select: { id: true, name: true } } } }, leads: { select: { id: true, title: true, values: true, vars: true, notes: true, stage: { select: { name: true } } } } },
+  });
+  if (!board || board.kind !== "board") return { error: "That board no longer exists. Refresh and try again." };
+  const who = await whoFor(board.teamId);
+  if ("error" in who) return who;
+  if (!board.leads.length) return { ids: [] };
+  const lines = board.leads.map((l, i) => `${i + 1}. ${leadLine([...leadTerms({ title: l.title, values: (l.values ?? {}) as Record<string, unknown>, vars: (l.vars ?? {}) as Record<string, unknown>, notes: (l.notes ?? "").slice(0, 120) }, board.fields), l.stage.name])}`);
+  try {
+    const res = await callClaude({
+      feature: "leads",
+      model: HAIKU,
+      userId: who.id,
+      maxTokens: 120,
+      system: "You find sales leads from what someone remembers about them. Each line is a lead: its number, then what's known (its name, podcast, people, handles, links, country, notes, stage). Answer with the numbers of the leads they mean, best first, at most 5; none if nothing fits.",
+      messages: [{ role: "user", content: `${lines.join("\n")}\n\nThey're looking for: ${q}` }],
+      format: { type: "object", properties: { leads: { type: "array", items: { type: "integer" } } }, required: ["leads"], additionalProperties: false },
+    });
+    const answer = res.content.find((b) => b.type === "text");
+    const picked = (JSON.parse(answer && "text" in answer ? answer.text : "{}") as { leads?: number[] }).leads ?? [];
+    return { ids: [...new Set(picked)].flatMap((n) => board.leads[n - 1]?.id ?? []).slice(0, 5) };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "AI couldn't search just now. Try again." };
   }
 }
 

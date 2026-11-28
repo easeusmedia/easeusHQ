@@ -31,6 +31,7 @@ import {
 import type { ChannelStats } from "@/lib/channelStats";
 import { channelsIn } from "@/lib/leadSheet";
 import { withTabTag } from "@/lib/leadTags";
+import { haystack, leadTerms, searchLeads } from "@/lib/leadSearch";
 import { ToolError, type ServerInfo, type Tool } from "./protocol";
 
 // What someone's Claude can do on the Sales dashboard through its
@@ -438,17 +439,6 @@ const brief = (board: Board, l: LeadRow) => {
 };
 
 // a lead's words to search: its name, its people, its field values
-const wordsOf = (board: Board, l: LeadRow) => {
-  const values = (l.values ?? {}) as Record<string, unknown>;
-  const parts = [l.title];
-  for (const f of board.fields) {
-    const v = values[f.id];
-    if (f.kind === "contacts" && Array.isArray(v)) for (const c of v as Contact[]) parts.push(c.name, c.role, ...c.channels.map((ch) => ch.value));
-    else if (typeof v === "string") parts.push(v);
-    else if (f.kind === "select" || f.kind === "multi") parts.push(String(readable(f, v) ?? ""));
-  }
-  return parts.join(" ").toLowerCase();
-};
 
 async function leadOf(acting: Acting, origin: string, id: string) {
   const row = await prisma.lead.findUnique({
@@ -567,7 +557,7 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
 
     tool(
       "find_leads",
-      "Leads on a board, briefly: name, stage, who has it, its fields and people. Filter by stage, by who it's assigned to, or search any words (names, emails, field values). Pages of up to 200.",
+      "Leads on a board, briefly: name, stage, who has it, its fields and people. Filter by stage, by who it's assigned to, or search anything (names, the podcast's name, emails, handles, a pasted link, field values; a typo still finds it). Pages of up to 200.",
       z.object({
         board_id: z.string().describe("The board's id or name"),
         stage: z.string().optional().describe("A stage id or name"),
@@ -589,8 +579,8 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
           select: LEAD_SELECT,
         });
         const order = new Map(board.stages.map((s, i) => [s.id, i]));
-        const q = a.search?.trim().toLowerCase();
-        const hits = rows.filter((l) => !q || wordsOf(board, l).includes(q)).sort((x, y) => (order.get(x.stageId) ?? 0) - (order.get(y.stageId) ?? 0) || x.updatedAt.getTime() - y.updatedAt.getTime());
+        // the app's own search (lib/leadSearch): any name, the show's, a handle, a pasted link, a typo
+        const hits = searchLeads(rows, (l) => haystack(leadTerms({ ...l, values: (l.values ?? {}) as Record<string, unknown>, vars: (l.vars ?? {}) as Record<string, unknown> }, board.fields)), a.search ?? "").sort((x, y) => (order.get(x.stageId) ?? 0) - (order.get(y.stageId) ?? 0) || x.updatedAt.getTime() - y.updatedAt.getTime());
         return {
           board: board.name,
           total: hits.length,

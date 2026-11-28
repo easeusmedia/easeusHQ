@@ -196,11 +196,6 @@ export function passesSheetFilter(l: SheetLead, f: SheetFilter, now = Date.now()
   return (!added || now - Date.parse(l.createdAt) <= added.ms) && (!f.by.length || f.by.includes(l.createdBy.id)) && f.has.every((k) => hasReach(l, k)) && (!f.tags.length || f.tags.some((t) => l.tags.includes(t)));
 }
 
-// Everything a search can find on a row
-export function sheetText(l: SheetLead): string {
-  return [l.title, l.notes, ...l.contacts.flatMap((p) => [p.name, p.role, ...(p.channels ?? []).map((c) => c.value)]), ...l.links.map((x) => x.url)].join(" ").toLowerCase();
-}
-
 // The values a lead takes on the board it moves to (another outreach board,
 // or a Leads tab): each property onto the one there with the same name and
 // kind (a tag by the tag's name), its people and links onto the first of

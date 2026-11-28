@@ -8,7 +8,8 @@ import { WORK_TASK_STAGE } from "@/lib/workTaskStages";
 import { ENTRY_KINDS, periodFrom } from "@/lib/editorKpi";
 import { collectedIn, isOverdue, ledger, payroll, upcoming } from "@/lib/finance";
 import { clipText } from "@/lib/assistant";
-import { leadEmails } from "@/lib/space";
+import { leadEmails, podcastName } from "@/lib/space";
+import { haystack, leadTerms, searchLeads } from "@/lib/leadSearch";
 import type { Tool } from "@/lib/ai";
 import { loadPerformance, repeatedMistakes } from "../performance/data";
 import { billingCycle, loadFinance, money } from "../finance/data";
@@ -31,7 +32,7 @@ const more = (n: number) => (n > 0 ? `\n(${n} more; narrow the search to see the
 export const TOOLS: Tool[] = [
   {
     name: "search",
-    description: "Find tasks, people, clients, projects, contracts or invoices whose name or title contains the words.",
+    description: "Find tasks, people, clients, projects, contracts or invoices whose name or title contains the words. Leads: records, table leads.",
     input_schema: { type: "object", properties: { q: { type: "string" } }, required: ["q"] },
   },
   {
@@ -80,7 +81,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "records",
-    description: "Any other part of the dashboard, a table at a time, one line a row: leads (Sales; q matches a lead, board or stage), boards, stages, properties, messages (Sales templates), files, notices, documents, deliverables, onboarding, contracts, invoices, departments, roles, kinds (of work), client_tags, mistake_types, social, emails (tracked), inbox. q: words to look for.",
+    description: "Any other part of the dashboard, a table at a time, one line a row: leads (Sales and Leadwell; q finds a lead by anything it's known by: name, podcast, a person, email, handle, pasted link, country, board or stage; a typo too), boards, stages, properties, messages (Sales templates), files, notices, documents, deliverables, onboarding, contracts, invoices, departments, roles, kinds (of work), client_tags, mistake_types, social, emails (tracked), inbox. q: words to look for.",
     input_schema: { type: "object", properties: { table: { type: "string" }, q: { type: "string" } }, required: ["table"] },
   },
   {
@@ -109,10 +110,20 @@ const line = (...parts: (string | number | null | undefined | false)[]) => parts
 const flat = (s: string, n: number) => clipText(s.replace(/\s+/g, " ").trim(), n);
 const ROWS = { take: MAX_ROWS + 1 };
 const TABLES: Record<string, (has?: Has) => Promise<string[]>> = {
-  leads: async (has) =>
-    (await prisma.lead.findMany({ where: has ? { OR: [{ title: has }, { board: { name: has } }, { stage: { name: has } }] } : {}, select: { id: true, title: true, values: true, notes: true, board: { select: { name: true } }, stage: { select: { name: true } }, assignedTo: { select: { name: true } } }, orderBy: { updatedAt: "desc" }, ...ROWS })).map((l) =>
-      line(ref(l.id), l.title, l.board.name, l.stage.name, l.assignedTo?.name ?? "no one", leadEmails(l.values).join(" "), l.notes && flat(l.notes, 120))
-    ),
+  // the app's own lead search (lib/leadSearch, Abhishek 28 Nov 2026): by
+  // anything a lead is known by, the board and stage it's on and who has it too
+  leads: async (has) => {
+    const rows = await prisma.lead.findMany({
+      select: { id: true, title: true, values: true, vars: true, notes: true, board: { select: { name: true, fields: { select: { id: true, kind: true, options: { select: { id: true, name: true } } } } } }, stage: { select: { name: true } }, assignedTo: { select: { name: true } } },
+      orderBy: { updatedAt: "desc" },
+    });
+    const lead = (l: (typeof rows)[number]) => ({ ...l, values: (l.values ?? {}) as Record<string, unknown>, vars: (l.vars ?? {}) as Record<string, unknown> });
+    const hits = searchLeads(rows, (l) => haystack([...leadTerms(lead(l), l.board.fields), l.board.name, l.stage.name, l.assignedTo?.name]), has?.contains ?? "");
+    return hits.slice(0, ROWS.take).map((l) => {
+      const podcast = podcastName(lead(l));
+      return line(ref(l.id), l.title, podcast && `podcast ${podcast}`, l.board.name, l.stage.name, l.assignedTo?.name ?? "no one", leadEmails(l.values).join(" "), l.notes && flat(l.notes, 120));
+    });
+  },
   boards: async (has) => (await prisma.space.findMany({ where: has ? { name: has } : {}, select: { id: true, name: true, kind: true, parent: { select: { name: true } }, team: { select: { name: true } }, _count: { select: { leads: true } } }, ...ROWS })).map((b) => line(ref(b.id), b.name, b.kind, b.parent?.name ?? b.team.name, b.kind === "board" && `${b._count.leads} leads`)),
   stages: async (has) => (await prisma.boardStage.findMany({ where: has ? { OR: [{ name: has }, { board: { name: has } }] } : {}, select: { id: true, name: true, board: { select: { name: true } }, _count: { select: { leads: true } } }, orderBy: { sortOrder: "asc" }, ...ROWS })).map((x) => line(ref(x.id), x.name, x.board.name, `${x._count.leads} leads`)),
   properties: async (has) => (await prisma.boardField.findMany({ where: has ? { OR: [{ name: has }, { board: { name: has } }] } : {}, select: { id: true, name: true, kind: true, required: true, board: { select: { name: true } } }, ...ROWS })).map((f) => line(ref(f.id), f.name, f.kind, f.board.name, f.required && "required")),

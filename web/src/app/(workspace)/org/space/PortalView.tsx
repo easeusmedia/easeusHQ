@@ -3,7 +3,9 @@
 import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronRight, EyeOff, Filter, Kanban, Layers, Mail, MailOpen, Plus, Reply, Rows3, Search, Send, Table2, Users, UserCheck, X } from "lucide-react";
-import { facetLabel, facets, leadingFacet, outreachStart, outreachStats, passesFacets, PLATFORM_NAME, reachOutCounts, PLATFORMS, withMark, type BoardData, type Contact, type Facet, type FacetPicks, type LeadData, type MarkChange, type Marks, type Person, type Platform } from "@/lib/space";
+import { facetLabel, facets, leadingFacet, outreachStart, outreachStats, passesFacets, PLATFORM_NAME, reachOutCounts, PLATFORMS, withMark, type BoardData, type Facet, type FacetPicks, type LeadData, type MarkChange, type Marks, type Person, type Platform } from "@/lib/space";
+import { haystack, leadTerms, searchLeads, type Haystack } from "@/lib/leadSearch";
+import { AskAIButton, useAskAI } from "./AskAI";
 import { LeadBoard } from "./LeadBoard";
 import { LeadList } from "./LeadList";
 import { LeadTable } from "./LeadTable";
@@ -34,12 +36,9 @@ const PLATFORM_ICON: Record<Platform | "all", React.ReactNode> = {
   linkedin: <LinkedinIcon size={13} className="text-blue-400" />,
 };
 
-// Everything a search can find on a lead: its name, and each contact's name,
-// emails and handles
-function searchText(lead: LeadData, contactFields: string[]) {
-  const people = contactFields.flatMap((id) => (Array.isArray(lead.values[id]) ? (lead.values[id] as Contact[]) : []));
-  return [lead.title, ...people.flatMap((p) => [p.name, p.role, ...(p.channels ?? []).map((c) => c.value)])].join(" ").toLowerCase();
-}
+// Everything a search can find on a lead (lib/leadSearch), worked out once per lead as loaded
+const hays = new WeakMap<LeadData, Haystack>();
+const hayOf = (lead: LeadData, fields: BoardData["fields"]) => hays.get(lead) ?? hays.set(lead, haystack(leadTerms(lead, fields))).get(lead)!;
 
 // A portal's page under its heading: the boards as tabs, the board's
 // reaching-out numbers, the toolbar (view, search, filters), the board or
@@ -83,6 +82,8 @@ export function PortalView({
   const [openId, setOpenId] = useState<string | null>(initialLeadId);
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [query, setQuery] = useState("");
+  // nothing found: AI asked (AskAI)
+  const askAI = useAskAI();
   // the Filter menu's ticked values, by property
   const [picks, setPicks] = useState<FacetPicks>({});
   const [creating, setCreating] = useState(false);
@@ -176,8 +177,7 @@ export function PortalView({
     );
   }
 
-  const contactFields = board.fields.filter((f) => f.kind === "contacts").map((f) => f.id);
-  const q = query.trim().toLowerCase();
+  const q = query.trim();
   const leads = board.leads.map((l) => (tracked[l.id] ? { ...l, marks: tracked[l.id] } : l));
   // what the board's leads can be filtered on, and the values ticked (only
   // those some lead still has)
@@ -186,7 +186,12 @@ export function PortalView({
   const on: FacetPicks = {};
   for (const { g, v } of picked) (on[g.field] ??= []).push(v.key);
   const toggle = (field: string, key: string) => setPicks((p) => ({ ...p, [field]: p[field]?.includes(key) ? p[field].filter((k) => k !== key) : [...(p[field] ?? []), key] }));
-  const shown = leads.filter((l) => passesFacets(l.values, on, groups) && (!q || searchText(l, contactFields).includes(q)));
+  const kept = leads.filter((l) => passesFacets(l.values, on, groups));
+  const searched = searchLeads(kept, (l) => hayOf(l, board.fields), q);
+  // what AI picked for this search, once asked: those, best first
+  const aiIds = askAI.idsFor(board.id, q);
+  const shown = aiIds ? aiIds.flatMap((id) => kept.find((l) => l.id === id) ?? []) : searched;
+  const offerAI = !!q && (searched.length === 0 || aiIds !== null);
   // the views show 10 leads at a time; a new search, filter or board starts them at 10 again
   const filterKey = JSON.stringify([board.id, q, on]);
   // reaching out, in numbers: every lead on the board, whatever is filtered
@@ -301,12 +306,18 @@ export function PortalView({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setQuery("");
+                e.currentTarget.blur();
+              } else if (e.key === "Enter" && offerAI && !aiIds) askAI.ask(board.id, q);
+            }}
             placeholder="Search leads and contacts"
             aria-label="Search leads and contacts"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none! placeholder:text-muted/60"
           />
         </label>
+        {offerAI && <AskAIButton on={aiIds !== null} busy={askAI.busy} error={askAI.errorFor(board.id, q)} onClick={() => askAI.ask(board.id, q)} />}
         {groups.length > 0 && (
           <Menu
             height={460}

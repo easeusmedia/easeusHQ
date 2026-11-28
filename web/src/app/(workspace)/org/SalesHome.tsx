@@ -43,8 +43,8 @@ export async function SalesHome({ teamId, team, notices }: { teamId: string; tea
     notices ? prisma.notice.findMany({ where: { forId: notices.forId }, orderBy: { createdAt: "desc" }, take: 40 }) : [],
     notices?.canForward ? prisma.user.findMany({ where: { employment: "active", id: { not: notices.forId } }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
-  // on screen now: seen, but marked new this once, as Home does
-  const fresh = new Set(mine.filter((n) => !n.readAt).map((n) => n.id));
+  // on screen now: seen, but marked new this once a day, as Home does
+  const fresh = new Set(mine.filter((n) => !n.readAt || dayIn(n.readAt) < dayIn(new Date())).map((n) => n.id));
   if (fresh.size && notices?.real) {
     const seen = [...fresh];
     after(() => prisma.notice.updateMany({ where: { id: { in: seen } }, data: { readAt: new Date() } }).catch(() => {}));

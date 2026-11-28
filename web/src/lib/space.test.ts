@@ -758,17 +758,20 @@ test("an import's openers for one of the lead's people become that person's own 
   assert.equal(personOpeners(doc, [michelle]).openers.length, 2);
 });
 
-test("a parked lead is reminded once, on or after its day, while still parked", () => {
-  const lead = (stage: string, vars: Record<string, string>) => ({ stage: { name: stage }, vars });
+test("a parked lead is reminded every day from its day, or the day after it was parked, while still parked", () => {
+  const lead = (stage: string, vars: Record<string, string>, since = "2026-11-20") => ({ stage: { name: stage }, vars, since });
   const leads = [
     lead("Parked for later", { "parked:until": "2026-12-01" }),
     lead("Parked for later", { "parked:until": "2026-12-02" }),
+    // reminded before: again, every day
     lead("Parked for later", { "parked:until": "2026-11-30", "parked:told": "2026-11-30" }),
-    lead("Parked for later", { "parked:until": "2026-11-30", "parked:told": "2026-11-10" }),
     lead("Call booked", { "parked:until": "2026-11-30" }),
+    // no day: from the day after it was parked
     lead("Parked for later", {}),
+    lead("Parked for later", {}, "2026-12-01"),
+    lead("Parked for later", { "parked:until": "" }, "2026-11-30"),
   ];
-  assert.deepEqual(dueReminders(leads, "2026-12-01").map((l) => leads.indexOf(l)), [0, 3]);
+  assert.deepEqual(dueReminders(leads, "2026-12-01").map((l) => leads.indexOf(l)), [0, 2, 4, 6]);
 });
 
 test("after a reply any move forward is free; back still asks why", () => {
@@ -794,7 +797,7 @@ test("a stage keeps what it's for whatever it's renamed to", () => {
   // renamed: its role, kept on it, still says
   assert.equal(roleOf({ name: "They wrote back", role: "replied" }), "replied");
   assert.equal(roleOf({ name: "Future", role: "parked" }), "parked");
-  const lead = { stage: { name: "Future", role: "parked" }, vars: { "parked:until": "2026-12-01" } };
+  const lead = { stage: { name: "Future", role: "parked" }, vars: { "parked:until": "2026-12-01" }, since: "2026-11-20" };
   assert.equal(dueReminders([lead], "2026-12-01").length, 1);
 });
 

@@ -3,9 +3,14 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, Copy, Filter, Plus, Search, Table2, Trash2, Undo2, X } from "lucide-react";
-import { ADDED, NO_FILTER, passesSheetFilter, REACH, hasReach, sheetText, shownAs, type OutreachBoard, type SheetData, type SheetFilter, type SheetLead } from "@/lib/leadSheet";
+import { ADDED, NO_FILTER, passesSheetFilter, REACH, hasReach, shownAs, type OutreachBoard, type SheetData, type SheetFilter, type SheetLead } from "@/lib/leadSheet";
 import { CONTACT_ROLES, hexOf, NEEDS_CONTACT, reachable, type Contact, type LinkValue, type OptionData } from "@/lib/space";
 import type { SameLead } from "@/lib/leadDupes";
+import { contactTerms, haystack, linkTerms, searchLeads, type Haystack } from "@/lib/leadSearch";
+import { AskAIButton, useAskAI } from "./AskAI";
+
+// what a search finds each row by, worked out once per row as loaded
+const hays = new WeakMap<SheetLead, Haystack>();
 import { BoardTabs, SEG_ROW } from "./BoardTabs";
 import { LeadSheet } from "./LeadSheet";
 import { LeadTags, Paste, Person, SheetLeadWindow } from "./SheetLead";
@@ -53,6 +58,8 @@ export function LeadsView({
   // a lead asked for that's in Dead leads (Open lead on a duplicate) shows there, found by its name
   const asked = initialLeadId ? sheet?.leads.find((l) => l.id === initialLeadId && l.dead) : undefined;
   const [query, setQuery] = useState(asked?.title ?? "");
+  // nothing found: AI asked (AskAI)
+  const askAI = useAskAI();
   const [dead, setDead] = useState(!!asked);
   // the Filter menu's picks (lib/leadSheet passesSheetFilter)
   const [filter, setFilter] = useState<SheetFilter>(NO_FILTER);
@@ -99,10 +106,17 @@ export function LeadsView({
     );
   }
 
-  const q = query.trim().toLowerCase();
+  const q = query.trim();
   const deadCount = sheet.leads.filter((l) => l.dead).length;
-  // the tab's leads (or dead ones) the search finds, then the ones the filter keeps
-  const found = sheet.leads.filter((l) => l.dead === dead && (!q || sheetText(l).includes(q)));
+  // the tab's leads (or dead ones) the search finds (lib/leadSearch: name,
+  // people, their handles, links, notes, tags), then the ones the filter keeps
+  const tagName = (id: string) => sheet.tagsField?.options.find((o) => o.id === id)?.name ?? "";
+  const tab = sheet.leads.filter((l) => l.dead === dead);
+  const searched = searchLeads(tab, (l) => hays.get(l) ?? hays.set(l, haystack([l.title, l.notes, ...contactTerms(l.contacts), ...linkTerms(l.links), ...l.tags.map(tagName)])).get(l)!, q);
+  // what AI picked for this search, once asked: those, best first
+  const aiIds = askAI.idsFor(sheet.id, q);
+  const found = aiIds ? aiIds.flatMap((id) => tab.find((l) => l.id === id) ?? []) : searched;
+  const offerAI = !!q && (searched.length === 0 || aiIds !== null);
   const shown = found.filter((l) => passesSheetFilter(l, filter));
   // what's picked, each to take off on its own
   const picked = [
@@ -161,12 +175,18 @@ export function LeadsView({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setQuery("");
+                e.currentTarget.blur();
+              } else if (e.key === "Enter" && offerAI && !aiIds) askAI.ask(sheet.id, q);
+            }}
             placeholder="Search leads, people and links"
             aria-label="Search leads, people and links"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none! placeholder:text-muted/60"
           />
         </label>
+        {offerAI && <AskAIButton on={aiIds !== null} busy={askAI.busy} error={askAI.errorFor(sheet.id, q)} onClick={() => askAI.ask(sheet.id, q)} />}
         {found.length > 0 || picked.length ? (
           <Menu
             height={440}

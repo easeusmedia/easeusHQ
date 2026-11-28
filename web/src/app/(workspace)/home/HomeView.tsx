@@ -102,12 +102,15 @@ const istDay = (iso: string) => new Date(new Date(iso).getTime() + 5.5 * 3_600_0
 // ---------- the layout: sections in two columns, each collapsible and movable ----------
 
 type SectionId = "work" | "mine" | "calendar" | "notices";
-type Layout = { columns: SectionId[][]; collapsed: SectionId[] };
+// day: when it was saved, so Notices folded away opens again the next day
+type Layout = { columns: SectionId[][]; collapsed: SectionId[]; day?: string };
 const LAYOUT_KEY = "home.layout.v2";
 const DEFAULT_LAYOUT: Layout = { columns: [["work"], ["mine", "calendar", "notices"]], collapsed: [] };
 
-// the saved layout, holding only the sections this person has, each once
-function readLayout(have: SectionId[]): Layout {
+// the saved layout, holding only the sections this person has, each once.
+// Notices, folded away, is open again on a new day: every notice in view
+// each day they open their dashboard (Abhishek, 28 Nov 2026)
+function readLayout(have: SectionId[], today: string): Layout {
   let saved: Layout | null = null;
   try {
     saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null");
@@ -116,7 +119,7 @@ function readLayout(have: SectionId[]): Layout {
   const seen = new Set<SectionId>();
   const columns = base.columns.map((col) => col.filter((s) => have.includes(s) && !seen.has(s) && seen.add(s)));
   for (const s of have) if (!seen.has(s)) columns[s === "work" ? 0 : 1].push(s);
-  return { columns, collapsed: (base.collapsed ?? []).filter((s) => have.includes(s)) };
+  return { columns, collapsed: (base.collapsed ?? []).filter((s) => have.includes(s) && (s !== "notices" || base.day === today)), day: today };
 }
 
 // a section is picked up by its handle and follows the pointer, leaving a
@@ -370,13 +373,13 @@ export function HomeView({
 
   // the saved layout, once in the browser (localStorage only exists after mount)
   useEffect(() => {
-    const saved = readLayout(have);
+    const saved = readLayout(have, today);
     setLayout(saved); // eslint-disable-line react-hooks/set-state-in-effect
-  }, [have]);
+  }, [have, today]);
   function save(next: Layout) {
     setLayout(next);
     try {
-      localStorage.setItem(LAYOUT_KEY, JSON.stringify(next));
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...next, day: today }));
     } catch {}
   }
   // Moving sections: the one picked up follows the pointer (pointer-events
