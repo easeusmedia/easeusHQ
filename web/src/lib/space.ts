@@ -472,6 +472,14 @@ export function leadVars(lead: { title: string; values: Record<string, unknown>;
   return { ...auto, ...typed };
 }
 
+// The podcast's own name, when it isn't the lead's (Abhishek, 28 Nov 2026: a
+// lead is named after its channel, the messages after the show): its typed
+// Podcast fill-in, shown under the lead's name on its card and in its window
+export function podcastName(lead: { title: string; vars: Record<string, unknown> }): string | null {
+  const p = typeof lead.vars?.Podcast === "string" ? lead.vars.Podcast.trim() : "";
+  return p && p.toLowerCase() !== lead.title.trim().toLowerCase() ? p : null;
+}
+
 // A day's stage renamed: it keeps its "Day N" whatever it's now called, or it
 // would leave the sequence and its messages with it (Abhishek renamed Day 1
 // to "Anime" and it vanished, 17 Oct 2026). Any other stage takes the name.
@@ -682,6 +690,18 @@ export function chosenFor<T extends Pick<MessageData, "id" | "name" | "channel">
   return match(picks[forContact(key, contact)]) ?? (contact ? match(picks[key]) : undefined) ?? defaultFor(options, contact, opened);
 }
 
+// The messages a platform's day goes out with for a contact: all its parts,
+// else the one chosen (chosenFor). opened null: not known yet (before Day
+// 1), so both of a day's versions by whether Email 1 was opened, unless one
+// was picked (Abhishek, 28 Nov 2026: both approved before Ready to reach out)
+export function chosenAll<T extends Pick<MessageData, "id" | "name" | "channel">>(options: T[], picks: Record<string, string>, key: string, contact: Contact | null, opened: boolean | null, all: T[] = options): T[] {
+  if (isParts(options)) return options;
+  const picked = picks[forContact(key, contact)] ?? (contact ? picks[key] : undefined);
+  if (opened == null && !picked && options.length > 1 && options.every((m) => misfitsOpens(m, true) || misfitsOpens(m, false))) return options;
+  const one = chosenFor(options, picks, key, contact, !!opened, all) ?? options[0];
+  return one ? [one] : [];
+}
+
 // A platform's messages that all go together, one after another ("Message
 // 1", "Message 2": LinkedIn's audit, the Loom alone first so its GIF plays),
 // rather than one picked from them
@@ -758,12 +778,9 @@ export function emptyFills(messages: Pick<MessageData, "id" | "subject" | "body"
 // when both are empty (a message can still be approved before its fill-ins are).
 // vars: the lead's values as leadVars has them (what the Fill in form shows)
 export type LeadState = { picks: Record<string, string>; approvals: Record<string, Approval | null | undefined>; vars: Record<string, string> };
-export function dayLeft<M extends Pick<MessageData, "id" | "name" | "channel" | "subject" | "body">>(on: M[], key: string, lead: LeadState, p: Prepared, contact: Contact | null, opened: boolean) {
+export function dayLeft<M extends Pick<MessageData, "id" | "name" | "channel" | "subject" | "body">>(on: M[], key: string, lead: LeadState, p: Prepared, contact: Contact | null, opened: boolean | null) {
   if (dayOff(on, contact, lead.picks)) return { due: [] as M[], approve: [] as M[], fill: [] as string[] };
-  const chosen = [...new Set(on.map((m) => m.channel))].flatMap((channel) => {
-    const options = on.filter((m) => m.channel === channel);
-    return isParts(options) ? options : [chosenFor(options, lead.picks, key, contact, opened, on) ?? options[0]];
-  });
+  const chosen = [...new Set(on.map((m) => m.channel))].flatMap((channel) => chosenAll(on.filter((m) => m.channel === channel), lead.picks, key, contact, opened, on));
   const sendable = chosen.filter((m) => sendsOn(lead.picks, contact, m.channel));
   const due = sendable.length ? sendable : chosen;
   return {
@@ -793,7 +810,7 @@ export function approvalsMissing(
   lead: LeadState,
   prepared: Prepared,
   contacts: Contact[],
-  opened = false,
+  opened: boolean | null = false,
   needsContact = false,
   toId: string | null = null,
 ): Unapproved[] {

@@ -1,7 +1,7 @@
 "use client";
 
-import { Mail, MapPin } from "lucide-react";
-import { handleOf, isFilled, leadContacts, linkName, MARKED, NO_CONTACT, pagePlatform, pinnedPages, PLATFORM_NAME, sameUrl, type BoardData, type Contact, type LeadData, type LinkValue, type Marked, type MarkChange } from "@/lib/space";
+import { Mail, MapPin, Mic } from "lucide-react";
+import { handleOf, isFilled, podcastName, leadContacts, linkName, MARKED, NO_CONTACT, pagePlatform, pinnedPages, PLATFORM_NAME, sameUrl, type BoardData, type Contact, type LeadData, type LinkValue, type Marked, type MarkChange } from "@/lib/space";
 import { channelHref, hrefOf, ValueView } from "./values";
 import { ChipIcon, WORKING } from "./LeadFacts";
 import { Avatar } from "../../TaskCard";
@@ -65,6 +65,9 @@ export function LeadCard({
       if (!pages.some((p) => sameUrl(p.url) === sameUrl(url))) pages.push({ url, label: links.find((l) => sameUrl(hrefOf("other", l.url) ?? "") === sameUrl(url))?.label ?? "" });
   }
 
+  // the show's name, when the lead goes by its channel's (lib/space podcastName)
+  const podcast = podcastName(lead);
+
   return (
     <div
       role="button"
@@ -111,6 +114,12 @@ export function LeadCard({
             </a>
           ))}
         </div>
+      )}
+      {podcast && (
+        <p className="flex min-w-0 items-center gap-1 text-[12.5px] text-muted" title="Podcast">
+          <Mic size={12} className="shrink-0" />
+          <span className="truncate">{podcast}</span>
+        </p>
       )}
       {lead.assignedTo && lead.assignedTo.id !== lead.createdBy.id && (
         <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-muted">

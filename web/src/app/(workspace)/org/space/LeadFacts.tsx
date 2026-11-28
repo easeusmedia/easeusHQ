@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, ArrowUpRight, CalendarDays, Check, CircleChevronDown, Copy, Eye, Globe, Hash, Link2, Mail, MapPin, Pencil, Phone, Pin, Plus, Quote, SquareCheck, Tags, Trash2, Type, Users, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, CalendarDays, Check, CircleChevronDown, Copy, Eye, Globe, Hash, Link2, Mail, MapPin, Mic, Pencil, Phone, Pin, Plus, Quote, SquareCheck, Tags, Trash2, Type, Users, X, type LucideIcon } from "lucide-react";
 import { handleOf, isFilled, linkName, pagePinned, pagePlatform, sameUrl, type ChannelKind, type Contact, type FieldData, type FieldKind, type LinkValue, type PagePlatform } from "@/lib/space";
 import type { ChannelStats } from "@/lib/channelStats";
 import { InstagramIcon, LinkedinIcon, NotionIcon, XIcon, YoutubeIcon } from "../../PlatformIcon";
@@ -112,6 +112,7 @@ const PLATFORM_BADGE: Record<string, { Icon: React.ComponentType<{ size?: number
 //   Edit opens them as a form. The + at the top adds one, here.
 export function LeadProfile({
   title,
+  podcast = null,
   fields,
   values,
   person,
@@ -128,6 +129,8 @@ export function LeadProfile({
   onPinPage,
 }: {
   title: string;
+  // the show's name, when it isn't the lead's (lib/space podcastName)
+  podcast?: string | null;
   fields: FieldData[];
   values: Record<string, unknown>;
   person: Contact | null;
@@ -202,7 +205,15 @@ export function LeadProfile({
         <Head title="Channel" editing={editingDetails} onEdit={editable.length ? onEditDetails : undefined} />
         <div className="mb-5 flex min-w-0 items-center gap-3">
           <Picture face={face} name={title} />
-          <p className="min-w-0 text-sm leading-snug font-semibold break-words text-foreground">{title}</p>
+          <div className="min-w-0">
+            <p className="text-sm leading-snug font-semibold break-words text-foreground">{title}</p>
+            {podcast && (
+              <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[12.5px] text-muted" title="Podcast">
+                <Mic size={12} className="shrink-0" />
+                <span className="break-words">{podcast}</span>
+              </p>
+            )}
+          </div>
         </div>
         {editingDetails ? (
           <DetailsForm fields={editable} values={values} label={fieldLabel} onSave={onSaveValue} />

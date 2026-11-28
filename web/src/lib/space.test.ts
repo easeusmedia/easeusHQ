@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emailStarts, stampEmails, facetLabel, leadingFacet, cleanValue, DREAM_156, fillParts, fillText, readEdit, isFilled, leadVars, messageGroups, messagePhases, optionLabel, dayOf, dayPlatform, defaultMessage, markedOn, moveNeedsReason, outreachStats, reachedByDay, reachOutCounts, reachOutDays, readMarks, requestDay, draftKey, keepDay, handleOf, linkName, openerIndex, preparedFor, sequenceTabs, shownDraftKey, stageSections, tracksOutreach, withMark, type Contact, type Marks, type Platform, uniqueSlug, variablesIn, facets, parseAmount, passesFacets, approvalIn, approvalKey, approvalKeys, approvalsMissing, dayLeft, pinnedPages, togglePagePin, needsApprovals, personOpeners, openerOwn, unapprovedLines, unapprovedText, varsFor, dayOff, chosenFor, misfitsOpens, stageVersions, dueReminders, isParts, roleOf, replyCount, replyKeys, REPLY_KEY } from "./space.ts";
+import { podcastName, emailStarts, stampEmails, facetLabel, leadingFacet, cleanValue, DREAM_156, fillParts, fillText, readEdit, isFilled, leadVars, messageGroups, messagePhases, optionLabel, dayOf, dayPlatform, defaultMessage, markedOn, moveNeedsReason, outreachStats, reachedByDay, reachOutCounts, reachOutDays, readMarks, requestDay, draftKey, keepDay, handleOf, linkName, openerIndex, preparedFor, sequenceTabs, shownDraftKey, stageSections, tracksOutreach, withMark, type Contact, type Marks, type Platform, uniqueSlug, variablesIn, facets, parseAmount, passesFacets, approvalIn, approvalKey, approvalKeys, approvalsMissing, dayLeft, pinnedPages, togglePagePin, needsApprovals, personOpeners, openerOwn, unapprovedLines, unapprovedText, varsFor, dayOff, chosenFor, misfitsOpens, stageVersions, dueReminders, isParts, roleOf, replyCount, replyKeys, REPLY_KEY } from "./space.ts";
 
 const order = ["shortlist", "day1", "day2", "day3", "dead"].map((id) => ({ id, name: id }));
 
@@ -622,6 +622,11 @@ test("a lead goes into Ready to reach out only once every message it can be sent
   const day2 = { stages: days.stages, messages: [{ id: "no", stageId: "d2", channel: "instagram", name: "Didn't open Email 1", subject: "", body: "" }, { id: "yes", stageId: "d2", channel: "instagram", name: "Already opened Email 1", subject: "", body: "" }] };
   assert.deepEqual(approvalsMissing(day2, { vars: {}, picks: {}, approvals: { yes: at } }, none, [], true), []);
   assert.deepEqual(approvalsMissing(day2, { vars: {}, picks: {}, approvals: { yes: at } }, none, []).map((m) => m.message?.id), ["no"]);
+  // before Day 1 (opened not known yet): both versions, unless one was picked
+  assert.deepEqual(approvalsMissing(day2, { vars: {}, picks: {}, approvals: {} }, none, [], null).map((m) => m.message?.id), ["no", "yes"]);
+  assert.deepEqual(approvalsMissing(day2, { vars: {}, picks: {}, approvals: { yes: at } }, none, [], null).map((m) => m.message?.id), ["no"]);
+  assert.deepEqual(approvalsMissing(day2, { vars: {}, picks: {}, approvals: { yes: at, no: at } }, none, [], null), []);
+  assert.deepEqual(approvalsMissing(day2, { vars: {}, picks: { "day-2": "yes" }, approvals: { yes: at } }, none, [], null), []);
 });
 
 test("a day is done, and a lead goes on, only once the fill-ins its messages use are filled", () => {
@@ -799,4 +804,11 @@ test("more than one reply: the first keeps the old names, the count is the highe
   assert.equal(replyCount({}), 1);
   assert.equal(replyCount({ "reply:text": "Hi", "reply:on:2": "instagram", "reply:text:3": "" }), 2);
   assert.ok(REPLY_KEY.test("reply:from:20") && !REPLY_KEY.test("reply:text:1") && !REPLY_KEY.test("reply:text:21"));
+});
+
+test("a lead's podcast name shows only when it isn't the lead's own", () => {
+  assert.equal(podcastName({ title: "Citizen Marketing", vars: { Podcast: " Cup of Joe Podcast " } }), "Cup of Joe Podcast");
+  assert.equal(podcastName({ title: "Provocations", vars: { Podcast: "provocations" } }), null);
+  assert.equal(podcastName({ title: "Provocations", vars: {} }), null);
+  assert.equal(podcastName({ title: "Provocations", vars: { Podcast: "  " } }), null);
 });

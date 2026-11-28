@@ -19,7 +19,7 @@ import { formatDateTime } from "../../TaskCard";
 import { Dropdown } from "../../Dropdown";
 import { chip } from "../../chip";
 import { closeOnBackdrop } from "../../dialog";
-import { approvalsMissing, needsApprovals, togglePagePin, unapprovedLines, leadPeople, leadVars, moveNeedsReason, outreachStart, toneOf, unapprovedText, type BoardData, type Contact, type FieldData, type LeadData, type LeadEventData, type MarkChange, type Person, type Prepared, type SentData, type StageData, type Unapproved } from "@/lib/space";
+import { approvalsMissing, dayOf, needsApprovals, podcastName, togglePagePin, unapprovedLines, leadPeople, leadVars, moveNeedsReason, outreachStart, toneOf, unapprovedText, type BoardData, type Contact, type FieldData, type LeadData, type LeadEventData, type MarkChange, type Person, type Prepared, type SentData, type StageData, type Unapproved } from "@/lib/space";
 
 // a lead moved into a stage goes to the end of it
 const lastInStage = () => Date.now();
@@ -334,7 +334,7 @@ function LeadPage({
   // what a move there still waits on; null, nothing
   const missingFor = (toId: string) =>
     needsApprovals(board.stages, toId)
-      ? approvalsMissing(board, { ...lead, vars: leadVars({ ...lead, values, vars: { ...lead.vars, ...typed } }, board.fields) }, prepared ?? { drafts: {}, openers: [] }, contactList, lead.email.opens > 0, board.fields.some((f) => f.kind === "contacts"), toId)
+      ? approvalsMissing(board, { ...lead, vars: leadVars({ ...lead, values, vars: { ...lead.vars, ...typed } }, board.fields) }, prepared ?? { drafts: {}, openers: [] }, contactList, order.indexOf(stageId) < board.stages.findIndex((s) => dayOf(s.name) != null) ? null : lead.email.opens > 0, board.fields.some((f) => f.kind === "contacts"), toId)
       : null;
   // (until its openers and record load, what's approved for each can't be read)
   const left = ready ? (missingFor(ready.id) ?? []) : [];
@@ -540,6 +540,8 @@ function LeadPage({
             aside={
               <LeadProfile
                 title={title || lead.title}
+                // as soon as it's typed in the Fill in form, ahead of the save
+                podcast={podcastName({ title: title || lead.title, vars: { ...lead.vars, ...typed } })}
                 fields={fields}
                 values={values}
                 person={person}

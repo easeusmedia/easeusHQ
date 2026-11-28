@@ -40,6 +40,7 @@ import {
   type MarkChange,
   approvalKeys,
   approvalsMissing,
+  dayOf,
   needsApprovals,
   emailStarts,
   leadPeople,
@@ -906,6 +907,8 @@ export async function moveLead(id: string, toStageId: string, sortOrder: number,
       // opened as the lead window has it: each address's tracked emails since it was put on the lead (org/space/data.ts)
       const starts = [...emailStarts(lead.values, full?.createdAt ?? new Date(0))];
       const opened = starts.length > 0 && (await prisma.trackedMail.count({ where: { OR: starts.map(([to, at]) => ({ to, sentAt: { gte: new Date(at) } })), opens: { gt: 0 } } })) > 0;
+      // still before Day 1: whether Email 1 will be opened isn't known, so both of Day 2's versions (lib/space chosenAll)
+      const early = stages.findIndex((s) => s.id === lead.stageId) < stages.findIndex((s) => dayOf(s.name) != null);
       const values = (lead.values ?? {}) as Record<string, unknown>;
       const contactFields = fields as Pick<FieldData, "id" | "kind">[];
       const missing = approvalsMissing(
@@ -918,7 +921,7 @@ export async function moveLead(id: string, toStageId: string, sortOrder: number,
         },
         { drafts: (full?.drafts ?? {}) as Prepared["drafts"], openers: (Array.isArray(full?.openers) ? full.openers : []) as Opener[] },
         leadPeople(values, contactFields),
-        opened,
+        early ? null : opened,
         fields.length > 0,
         toStageId,
       );

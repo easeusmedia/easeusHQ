@@ -3,7 +3,7 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Braces, Check, ChevronRight, Copy, LayoutTemplate, Library, Mail, MessageSquare, Pencil, Plus, Reply, RotateCcw, Search, Trash2, UserCheck, X } from "lucide-react";
-import { chosenFor, dayOf, fillParts, fillText, readEdit, forContact, hasChannel, leadPeople, leadVars, LINKEDIN_LIMIT, MARKED, MESSAGE_CHANNELS, messageGroups, NO_CONTACT, draftKey, openerIndex, openerOf, optionLabel, shownDraftKey, PLATFORM_NAME, preparedFor, requestDay, sequenceTabs, toneOf, variablesIn, type BoardData, type Contact, type Draft, type LeadData, type Marked, type MarkChange, type Approval, type MessageData, type Prepared, type SentData, type SequenceTab, type StageData, approvalIn, approvalKey, approvalKeys, openerOwn, dayLeft, emptyFills, listed, nameKey, varsFor, wordingOf, dayOff, sendKey, sendsOn, versionOf, stageVersions, misfitsOpens, isParts, isReplied, isParked, AFTER, replyKeys, replyCount } from "@/lib/space";
+import { chosenFor, dayOf, fillParts, fillText, readEdit, forContact, hasChannel, leadPeople, leadVars, LINKEDIN_LIMIT, MARKED, MESSAGE_CHANNELS, messageGroups, NO_CONTACT, draftKey, openerIndex, openerOf, optionLabel, shownDraftKey, PLATFORM_NAME, preparedFor, requestDay, sequenceTabs, toneOf, variablesIn, type BoardData, type Contact, type Draft, type LeadData, type Marked, type MarkChange, type Approval, type MessageData, type Prepared, type SentData, type SequenceTab, type StageData, approvalIn, approvalKey, approvalKeys, openerOwn, chosenAll, dayLeft, emptyFills, listed, nameKey, varsFor, wordingOf, dayOff, sendKey, sendsOn, versionOf, stageVersions, misfitsOpens, isParts, isReplied, isParked, AFTER, replyKeys, replyCount } from "@/lib/space";
 import { setSendOn, approveMessage, createMessage, deleteMessage, pickMessage, pickOpener, renameStage, setLeadDraft, setLeadValue, setLeadVar, setLeadAfter, setSentFrom, updateMessage } from "./actions";
 import { EditableName } from "../../EditableName";
 import { ReasonDialog } from "./ReasonDialog";
@@ -311,19 +311,21 @@ export function Messages({
   const used = variablesIn(allMessages.flatMap((m) => people.flatMap((c) => Object.values(wordingOf(wording, picks, m, c)))));
   // only the ones a day's tick waits on (dayLeft) for anyone on the lead, as a move does: these are ringed, counted and pulsed
   // (none until the lead's own wording loads: the board's templates can use fill-ins its wording doesn't)
-  const waiting = new Set(merged ? people.flatMap((c) => tabs.flatMap((x) => dayLeft(x.messages, x.key, state, wording, c, lead.email.opens > 0).fill)) : []);
+  // whether Email 1 was opened; before Day 1, not known yet (lib/space chosenAll)
+  const opens = early ? null : lead.email.opens > 0;
+  const waiting = new Set(merged ? people.flatMap((c) => tabs.flatMap((x) => dayLeft(x.messages, x.key, state, wording, c, opens).fill)) : []);
   const blanks = used.filter((n) => waiting.has(n));
   const openers = prepared?.openers ?? [];
   // which meme board image goes with Day 6's email, from the lead's property
   const memeField = board.fields.find((f) => /^meme board$/i.test(f.name.trim()));
   const memeBoard = memeField ? memeField.options.find((o) => (lead.values[memeField.id] as string[] | undefined)?.includes(o.id))?.name : undefined;
-  const chosenOn = (x: SequenceTab, c: Contact | null) => [...new Set(x.messages.map((m) => m.channel))].map((ch) => x.messages.filter((m) => m.channel === ch)).map((options) => chosenFor(options, picks, x.key, c, lead.email.opens > 0, x.messages) ?? options[0]);
+  const chosenOn = (x: SequenceTab, c: Contact | null) => [...new Set(x.messages.map((m) => m.channel))].map((ch) => x.messages.filter((m) => m.channel === ch)).flatMap((options) => chosenAll(options, picks, x.key, c, opens, x.messages));
   // a day is done once the person's messages on it are approved and every
   // fill-in they use is filled (lib/space dayLeft, as the move into Ready to
   // reach out has it); the ring fills with the approvals, an empty fill-in
   // holding it short. What's left is named, so a hover says so.
   const dayProgress = (x: SequenceTab) => {
-    const { due, approve, fill: left } = dayLeft(x.messages, x.key, state, wording, person, lead.email.opens > 0);
+    const { due, approve, fill: left } = dayLeft(x.messages, x.key, state, wording, person, opens);
     const fill = merged ? left : [];
     return { due: due.length + fill.length, done: due.length - approve.length, approve: approve.map((m) => m.name), fill };
   };
