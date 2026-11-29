@@ -1,4 +1,5 @@
 import type { Notice as Row } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { dayOf, shortDay } from "@/lib/editorKpi";
 import type { Notice } from "./HomeView";
 
@@ -17,3 +18,12 @@ export const noticeOf = (n: Row, fresh: boolean): Notice => ({
   open: n.taskId ? `t${n.taskId}` : n.workTaskId ? `w${n.workTaskId}` : undefined,
   fresh,
 });
+
+// The day's first look at the dashboard (Abhishek, 29 Nov 2026: "it should
+// appear like a pop up so employees starting the work can check the
+// important updates"): the notices open in a window over it, until it's
+// closed that day (home/actions noticesSeen). The day it was last closed, by person.
+export const POPUP_KEY = (userId: string) => `home.noticesPopup:${userId}`;
+export async function noticesPopupDue(userId: string, today: string): Promise<boolean> {
+  return (await prisma.appSetting.findUnique({ where: { key: POPUP_KEY(userId) }, select: { value: true } }))?.value !== today;
+}

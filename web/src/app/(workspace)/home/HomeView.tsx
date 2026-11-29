@@ -44,7 +44,7 @@ import { addDays, daysBetween, shortDay, weekday } from "@/lib/editorKpi";
 import { calendarConsentUrl } from "@/lib/driveClient";
 import type { Role } from "@/lib/workflow";
 import type { Meeting } from "@/lib/googleCalendar";
-import { addNotice, clearNotice, forwardNotice, hideNotice, scheduleMeeting, setNoticeRemark } from "./actions";
+import { addNotice, clearNotice, forwardNotice, hideNotice, noticesSeen, scheduleMeeting, setNoticeRemark } from "./actions";
 import { warmTask } from "../taskWarm";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { useFrozen } from "../FrozenTasks";
@@ -322,6 +322,7 @@ export function HomeView({
   canForward,
   items,
   notices,
+  popup = false,
   meetings,
   calendar,
   people,
@@ -339,6 +340,8 @@ export function HomeView({
   canForward: boolean;
   items: HomeItem[];
   notices: Notice[];
+  // the day's first look: the notices open in a window (NoticesPopup)
+  popup?: boolean;
   meetings: Meeting[];
   calendar: { connected: boolean; error: string | null; clientId: string };
   people: { id: string; name: string }[];
@@ -770,6 +773,7 @@ export function HomeView({
         ))}
       </div>
 
+      {popup && notices.length > 0 && <NoticesPopup notices={notices} onOpen={(key) => items.some((i) => i.key === key) && open(key)} />}
       <dialog ref={fullRef} {...closeOnBackdrop} className="glass fixed inset-3 m-0 size-auto max-h-none max-w-none overflow-hidden rounded-3xl p-0 text-foreground sm:inset-6">
         <div className="flex h-full flex-col">
           <header className="flex shrink-0 items-center gap-3 border-b border-border px-6 py-4">
@@ -916,6 +920,83 @@ const NOTICE_ICON: Record<Notice["kind"], React.ReactNode> = {
   overdue: <Clock size={14} />,
   shared: <UserPlus size={14} />,
 };
+
+// The day's first look (Abhishek, 29 Nov 2026): every notice, in a window
+// over the dashboard, so the day starts with what's important. Closed, it's
+// done for the day (noticesSeen); the Notices panel still has them all.
+export function NoticesPopup({ notices, onOpen }: { notices: Notice[]; onOpen: (key: string) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  const seen = () => {
+    if (done.current) return;
+    done.current = true;
+    noticesSeen().catch(() => {});
+  };
+  return (
+    <dialog
+      ref={ref}
+      onClose={seen}
+      {...closeOnBackdrop}
+      aria-labelledby="notices-popup-title"
+      className="glass fixed top-1/2 left-1/2 m-0 flex max-h-[min(40rem,calc(100dvh-2rem))] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-3xl p-0 text-foreground"
+    >
+      <div className="flex items-center gap-2.5 px-5 pt-5 pb-3">
+        <span className="flex size-8 items-center justify-center rounded-full bg-white/[0.06] text-foreground/80">
+          <Bell size={15} />
+        </span>
+        <h2 id="notices-popup-title" className="text-base font-semibold">
+          Notices
+        </h2>
+        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent tabular-nums">{notices.length}</span>
+      </div>
+      <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto px-5 pb-2">
+        {notices.map((n) => {
+          const body = (
+            <>
+              <span className={`flex size-8 shrink-0 items-center justify-center rounded-full ${TONE[n.tone]}`}>{NOTICE_ICON[n.kind]}</span>
+              <div className="min-w-0 flex-1 text-left">
+                <p className="text-sm leading-snug">{n.text}</p>
+                {n.sub && <p className="mt-0.5 text-xs text-muted">{n.sub}</p>}
+                {n.forwardRemark && <p className="mt-1 text-xs text-foreground/75">&ldquo;{n.forwardRemark}&rdquo;</p>}
+              </div>
+              {(n.href || n.open) && <ArrowUpRight size={14} className="shrink-0 text-muted transition-colors group-hover:text-foreground" />}
+            </>
+          );
+          const cls = "group panel-soft flex w-full items-center gap-3 rounded-2xl py-3 pr-3.5 pl-3.5";
+          return n.href ? (
+            <Link key={n.key} href={n.href} onClick={() => ref.current?.close()} className={`${cls} panel-hover`}>
+              {body}
+            </Link>
+          ) : n.open ? (
+            <button
+              key={n.key}
+              type="button"
+              onClick={() => {
+                ref.current?.close();
+                onOpen(n.open!);
+              }}
+              className={`${cls} panel-hover`}
+            >
+              {body}
+            </button>
+          ) : (
+            <div key={n.key} className={cls}>
+              {body}
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex justify-end px-5 pt-2 pb-5">
+        <button type="button" autoFocus onClick={() => ref.current?.close()} className="btn btn-glow">
+          Got it
+        </button>
+      </div>
+    </dialog>
+  );
+}
 
 // What needs this person: their overdue tasks, tasks they've been added to,
 // and (Level 1) invoices, contracts, client messages and their own notes.

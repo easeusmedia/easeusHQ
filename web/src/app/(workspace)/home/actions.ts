@@ -3,6 +3,9 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getViewer } from "@/lib/viewer";
+import { getRealUserId } from "@/lib/auth";
+import { dayOf } from "@/lib/editorKpi";
+import { POPUP_KEY } from "./notices";
 import { isFounder, isLead } from "@/lib/scope";
 import { createMeeting, MEETINGS_TAG } from "@/lib/googleCalendar";
 import { withUndo } from "@/lib/undo";
@@ -51,6 +54,17 @@ export async function clearNotice(id: string): Promise<{ error?: string }> {
   if (!me) return { error: "Your session has ended. Please sign in again." };
   await withUndo([{ table: "Notice", id }], () => prisma.notice.deleteMany({ where: isFounder(me) ? { id } : { id, forId: me.id } }), { label: "Cleared a notice" });
   revalidatePath("/home");
+  return {};
+}
+
+// The day's notices window closed: not again today (home/notices
+// noticesPopupDue). Only for the person themselves, not Level 1 looking as them.
+export async function noticesSeen(): Promise<{ error?: string }> {
+  const me = await getViewer();
+  if (!me || (await getRealUserId()) !== me.id) return {};
+  const key = POPUP_KEY(me.id);
+  const value = dayOf(new Date());
+  await prisma.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
   return {};
 }
 

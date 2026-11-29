@@ -17,7 +17,7 @@ import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { money } from "../finance/data";
 import { loadWork, ROLE_KINDS_SELECT, roleKinds } from "../workData";
 import { HomeView, type HomeItem, type Notice } from "./HomeView";
-import { noticeOf } from "./notices";
+import { noticeOf, noticesPopupDue } from "./notices";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +60,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   };
 
   // all of it side by side, Google included: nothing here waits on anything else
-  const [tasks, work, users, teams, kinds, calendar, googleApp, mine, extras, , productionLevel3] = await Promise.all([
+  const [tasks, work, users, teams, kinds, calendar, googleApp, mine, extras, , productionLevel3, popupDue, realId] = await Promise.all([
     prisma.task.findMany({
       where: { AND: [LIVE_TASK, scope] },
       include: { assignedTo: { select: PUBLIC_USER_SELECT }, tags: true, project: { include: { client: { select: PUBLIC_CLIENT_SELECT } } }, team: { select: { name: true } }, shares: { where: { userId: viewer.id }, select: { id: true } } },
@@ -84,6 +84,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     sweepIfDue(),
     // the Level 3s in Production, whose lists hold only what's in hand (lib/history inHand)
     prisma.user.findMany({ where: { role: "employee", departments: { some: { slug: DEPT.production } } }, select: { id: true } }),
+    // the day's first look: the notices in a window (home/notices)
+    noticesPopupDue(viewer.id, today),
+    getRealUserId(),
   ]);
 
   // the notices are on screen now: seen, but marked new this once (the
@@ -91,7 +94,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // Every one still there is new again the first time each day (Abhishek, 28 Nov 2026)
   const fresh = new Set(mine.filter((n) => !n.readAt || dayOf(n.readAt) < today).map((n) => n.id));
   // Marked once the page has been sent, so it doesn't hold the page up.
-  if (fresh.size && (await getRealUserId()) === viewer.id) {
+  if (fresh.size && realId === viewer.id) {
     const seen = [...fresh];
     after(() => prisma.notice.updateMany({ where: { id: { in: seen } }, data: { readAt: new Date() } }).catch(() => {}));
   }
@@ -180,6 +183,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       canForward={full || isLead(viewer)}
       items={items}
       notices={notices}
+      // not while Level 1 is looking as someone else
+      popup={popupDue && realId === viewer.id}
       meetings={calendar.meetings}
       calendar={{ connected: calendar.account !== null, error: calendar.error, clientId: googleApp?.value ?? "" }}
       people={users.filter((u) => u.employment === "active").map((u) => ({ id: u.id, name: u.name }))}

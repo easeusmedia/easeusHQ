@@ -1,7 +1,7 @@
 import { Magnet, Percent, Reply, Send, Users } from "lucide-react";
 import { after } from "next/server";
 import { PrefetchLink as Link } from "@/app/(workspace)/PrefetchLink";
-import { noticeOf } from "../home/notices";
+import { noticeOf, noticesPopupDue } from "../home/notices";
 import { SalesNotices } from "./SalesNotices";
 import { ReachOuts } from "./ReachOuts";
 import { prisma } from "@/lib/prisma";
@@ -36,12 +36,14 @@ export async function SalesHome({ teamId, team, notices }: { teamId: string; tea
   });
   // today from midnight in India
   const today = new Date(`${dayIn(new Date())}T00:00:00+05:30`);
-  const [boards, collected, moves, mine, people] = await Promise.all([
+  const [boards, collected, moves, mine, people, popupDue] = await Promise.all([
     Promise.all(spaces.map((s) => loadBoard(s.id))),
     prisma.lead.count({ where: { board: { teamId, parent: { leadBank: true } }, stage: { name: { not: DEAD_STAGE } } } }),
     prisma.leadEvent.findMany({ where: { kind: "moved", createdAt: { gte: today }, toStage: { startsWith: "Day " }, lead: { board: { teamId, parent: { leadBank: false } } } }, select: { fromStage: true, toStage: true } }),
     notices ? prisma.notice.findMany({ where: { forId: notices.forId }, orderBy: { createdAt: "desc" }, take: 40 }) : [],
     notices?.canForward ? prisma.user.findMany({ where: { employment: "active", id: { not: notices.forId } }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
+    // the day's first look: the notices in a window, as on Home (home/notices)
+    notices?.real ? noticesPopupDue(notices.forId, dayIn(new Date())) : false,
   ]);
   // on screen now: seen, but marked new this once a day, as Home does
   const fresh = new Set(mine.filter((n) => !n.readAt || dayIn(n.readAt) < dayIn(new Date())).map((n) => n.id));
@@ -124,7 +126,7 @@ export async function SalesHome({ teamId, team, notices }: { teamId: string; tea
         <ReachOuts boards={rows.filter((r) => r.inOutreach > 0).map((r) => ({ id: r.id, portal: r.portal, name: r.name, href: r.href, fields: r.fields, stages: r.stages, columns: r.columns }))} />
 
         <div className="flex flex-col gap-4">
-        {notices && <SalesNotices notices={shownNotices} canForward={notices.canForward} people={people} />}
+        {notices && <SalesNotices notices={shownNotices} canForward={notices.canForward} people={people} popup={popupDue} />}
         <section className="panel rounded-2xl">
           <h2 className="px-5 pt-4 pb-2 text-sm font-semibold tracking-tight">Latest replies</h2>
           {replies.length === 0 ? (
