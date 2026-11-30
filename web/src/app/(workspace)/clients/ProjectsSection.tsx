@@ -153,6 +153,8 @@ export function ProjectsSection({
   // invoice. Ops only, as moving invoices is. While it's dragged, a slot of
   // its size shows where it will land (DropSlot), and the drop saves at once.
   const [landAt, setLandAt] = useState<number | null>(null);
+  // By invoice: the batch the dragged project is being placed in, among its own
+  const [landIn, setLandIn] = useState<string | null>(null);
   const [dragHeight, setDragHeight] = useState(0);
   const dragged = useRef<HTMLElement | null>(null);
   const arrangeRef = useRef<HTMLElement | null>(null);
@@ -171,6 +173,7 @@ export function ProjectsSection({
     setDragId(null);
     setOver(null);
     setLandAt(null);
+    setLandIn(null);
   }
 
   async function moveTo(projectId: string, key: string) {
@@ -214,14 +217,15 @@ export function ProjectsSection({
     (!to || p.date <= to);
   const grouped = !q && preset === "invoice" && batches.length > 0;
   // what isn't finished yet belongs to no invoice, so it leads, on its own
-  const unfinished = projects.filter((p) => !finished(p) && !batches.some((b) => b.ids.includes(p.id)));
+  // in the order they've been dragged into, a drop showing at once (applyArrange)
+  const unfinished = ordered.filter((p) => !finished(p) && !batches.some((b) => b.ids.includes(p.id)));
   const allGroups = grouped
     ? [
         ...(unfinished.length
           ? [{ key: "unfinished", label: "Not finished yet", detail: `${unfinished.length} project${unfinished.length === 1 ? "" : "s"}`, items: unfinished, complete: false }]
           : []),
         ...batches.map((b) => {
-          const items = projects.filter((p) => b.ids.includes(p.id));
+          const items = ordered.filter((p) => b.ids.includes(p.id));
           return { key: b.key, label: b.label, detail: b.detail, items, complete: b.complete };
         }),
       ]
@@ -320,10 +324,12 @@ export function ProjectsSection({
   // dropped at `at` among the others shown: just after the one before it
   // there, else just before the one after, with any filter's hidden
   // projects keeping their places (lib/projectOrder)
-  function arrange(id: string, at: number) {
-    const before = rest[at - 1]?.id ?? null;
-    const after = rest[at]?.id ?? null;
-    if (at < 0 || at === visible.findIndex((p) => p.id === id) || (!before && !after)) return;
+  // (among: the projects it was dropped among, those shown, or one batch's)
+  function arrange(id: string, at: number, among = visible) {
+    const others = among.filter((p) => p.id !== id);
+    const before = others[at - 1]?.id ?? null;
+    const after = others[at]?.id ?? null;
+    if (at < 0 || at === among.findIndex((p) => p.id === id) || (!before && !after)) return;
     setMoveError(null);
     // a failed save ends its transition, which takes the move back off
     startTransition(async () => {
@@ -369,6 +375,49 @@ export function ProjectsSection({
         onDragEnd: endDrag,
       }
     : {};
+
+  // By invoice, a project dragged within its own batch takes a new place
+  // there (Abhishek, 30 Nov 2026: "I should be able to change the order"),
+  // a slot showing where; dragged onto another batch it moves to that invoice
+  // (dropTarget). The order is the page's only: invoices count by billingOrder.
+  const landingIn = (e: React.DragEvent, rows: boolean) => {
+    const box = rows ? e.currentTarget.querySelector<HTMLElement>("ul") : (e.currentTarget as HTMLElement);
+    return box ? landingIndex(box, [...box.querySelectorAll<HTMLElement>(":scope > [data-project]")].filter((el) => el.dataset.project !== dragId), e.clientX, e.clientY, !rows) : -1;
+  };
+  const withinBatch = (g: { key: string; items: ProjectCardData[] }, rows: boolean) => {
+    const mine = !!dragId && g.items.some((p) => p.id === dragId);
+    return canMove
+      ? {
+          onDragOver: (e: React.DragEvent) => {
+            if (!mine) {
+              if (landIn !== null) setLandIn(null);
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = "move";
+            const at = landingIn(e, rows);
+            if (at !== landAt || landIn !== g.key) {
+              setLandAt(at);
+              setLandIn(g.key);
+            }
+            if (over) setOver(null);
+          },
+          onDrop: (e: React.DragEvent) => {
+            if (!mine) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const id = dragId;
+            const at = landingIn(e, rows);
+            endDrag();
+            if (id) arrange(id, at, g.items);
+          },
+        }
+      : {};
+  };
+  // where the slot shows in a batch, unless dropping there would leave it where it is
+  const slotIn = (g: { key: string; items: ProjectCardData[] }) =>
+    dragId && landIn === g.key && landAt !== null && landAt !== g.items.findIndex((p) => p.id === dragId) ? landAt : -1;
 
   function selectPreset(p: View) {
     setPreset(p === defaultView ? null : p);
@@ -491,6 +540,7 @@ export function ProjectsSection({
                 const r = card.getBoundingClientRect();
                 e.dataTransfer.setDragImage(card, e.clientX - r.left, e.clientY - r.top);
                 dragged.current = card;
+                setDragHeight(card.offsetHeight);
                 setDragId(card.dataset.project);
                 // faded where it was, once the browser has its picture
                 setTimeout(() => {
@@ -544,19 +594,27 @@ export function ProjectsSection({
                 <span aria-hidden className="h-px min-w-8 flex-1 bg-gradient-to-r from-white/[0.08] to-transparent" />
               </div>
               {list || (layout === "auto" && sizeOf(g) > AUTO_ROWS) ? (
-                <div className="flex flex-col gap-3">
+                <div {...withinBatch(g, true)} className="flex flex-col gap-3">
                   {i === 0 && !projectBase && <AddProjectCard clientId={clientId} plan={plan} row />}
-                  <ProjectRows projects={g.items} projectBase={projectBase} motion={motion} />
+                  <ProjectRows projects={g.items} projectBase={projectBase} slot={{ at: slotIn(g), height: dragHeight, dragId }} motion={motion} />
                   {i === shownGroups.length - 1 && groupedHidden > 0 && (
                     <MoreProjectsRow count={groupedHidden} cover={hiddenItems[0]?.coverUrl ?? null} onClick={() => more(() => setSteps(steps + 1))} className={moreMotion} />
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4 max-sm:grid-cols-2">
+                <div {...withinBatch(g, false)} className="relative grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4 max-sm:grid-cols-2">
                   {i === 0 && !projectBase && <AddProjectCard clientId={clientId} plan={plan} />}
-                  {g.items.map((p) => (
-                    <ProjectCard key={p.id} project={p} href={projectBase ? `${projectBase}/${p.slug ?? p.id}` : undefined} readOnly={!!projectBase} className={motion(p.id)} />
-                  ))}
+                  {g.items.map((p) => {
+                    const at = slotIn(g);
+                    const others = g.items.filter((x) => x.id !== dragId);
+                    return (
+                      <Fragment key={p.id}>
+                        {at >= 0 && others[at]?.id === p.id && <DropSlot height={dragHeight} />}
+                        <ProjectCard project={p} href={projectBase ? `${projectBase}/${p.slug ?? p.id}` : undefined} readOnly={!!projectBase} className={motion(p.id)} />
+                      </Fragment>
+                    );
+                  })}
+                  {slotIn(g) >= 0 && slotIn(g) >= g.items.filter((x) => x.id !== dragId).length && <DropSlot height={dragHeight} />}
                   {/* the older invoices, right after the last one shown (Abhishek, 21 Nov 2026) */}
                   {i === shownGroups.length - 1 && groupedHidden > 0 && (
                     <MoreProjectsCard count={groupedHidden} cover={hiddenItems[0]?.coverUrl ?? null} onClick={() => more(() => setSteps(steps + 1))} className={moreMotion} />

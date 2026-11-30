@@ -46,6 +46,12 @@ function todayYmd(): Ymd {
   return { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
 }
 
+function tomorrowYmd(): Ymd {
+  const t = todayYmd();
+  const next = new Date(t.y, t.m - 1, t.d + 1);
+  return { y: next.getFullYear(), m: next.getMonth() + 1, d: next.getDate() };
+}
+
 function sameDay(a: Ymd | null, b: Ymd | null) {
   return !!a && !!b && a.y === b.y && a.m === b.m && a.d === b.d;
 }
@@ -95,6 +101,7 @@ export function DatePicker({
   clearable = true,
   pill,
   size = "md",
+  future = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -104,6 +111,9 @@ export function DatePicker({
   pill?: { icon?: React.ReactNode; label?: string };
   // "sm" sits level with a small Dropdown in a dense row of filters
   size?: "sm" | "md";
+  // only a day after today can be picked: a reminder for one that's gone
+  // would come straight away (4 Nov picked for 4 Dec, 30 Nov 2026)
+  future?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -133,7 +143,7 @@ export function DatePicker({
   useCloseOnScroll(open, close);
 
   function openPanel() {
-    const base = selected ?? todayYmd();
+    const base = future && !(selected && format(selected) > format(todayYmd())) ? tomorrowYmd() : (selected ?? todayYmd());
     setView({ y: base.y, m: base.m });
     setMode("days");
     const trigger = triggerRef.current;
@@ -271,17 +281,21 @@ export function DatePicker({
             {cells.map(({ ymd, current }) => {
               const isSelected = sameDay(selected, ymd);
               const isToday = sameDay(today, ymd);
+              const gone = future && format(ymd) <= format(today);
               return (
                 <button
                   key={`${ymd.y}-${ymd.m}-${ymd.d}`}
                   type="button"
+                  disabled={gone}
                   // a click picks the day and closes, no confirming step (13 Oct 2026)
                   onClick={() => {
                     onChange(format(ymd));
                     setOpen(false);
                   }}
                   className={`flex h-9 items-center justify-center rounded-md text-sm ${
-                    isSelected
+                    gone
+                      ? "cursor-not-allowed text-muted/30"
+                      : isSelected
                       ? "bg-foreground font-medium text-background"
                       : current
                         ? "bg-surface-2 text-foreground hover:bg-hover"

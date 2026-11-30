@@ -741,8 +741,9 @@ export function Messages({
             {isParked(t.stage) && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-muted">Reach out again on</span>
-                <div className="w-52">
-                  <DatePicker size="sm" value={afterOf(AFTER.until)} onChange={(v) => saveAfter(AFTER.until, v)} />
+                {/* as wide as its date, never cut short: the month has to be read */}
+                <div className="min-w-52 max-w-full">
+                  <DatePicker size="sm" future value={afterOf(AFTER.until)} onChange={(v) => saveAfter(AFTER.until, v)} />
                 </div>
               </div>
             )}

@@ -8,6 +8,7 @@ import { getViewer } from "@/lib/viewer";
 import { withUndo } from "@/lib/undo";
 import { moveToReplied, undoReplied } from "@/lib/leadMoves";
 import { withTabTag } from "@/lib/leadTags";
+import { dayOf as istDay } from "@/lib/editorKpi";
 import { addsPages, addsStages, buildsDepartment, DEPT, editsTemplates, isFounder, setsUp, worksDepartment } from "@/lib/scope";
 import { AlreadyThere, channelsIn, channelsOfValues, linkKind, NEEDS_CONTACT, reachable, sameChannel, sameLine, takeTurns, type SameLead } from "@/lib/leadDupes";
 import {
@@ -1248,6 +1249,8 @@ export async function setLeadAfter(id: string, key: string, value: string): Prom
   const ok =
     REPLY_KEY.test(key) ? (key.startsWith(AFTER.replyOn) ? ["", "email", "instagram", "linkedin"].includes(v) : v.length <= (key.startsWith("reply:from") ? 200 : 20000)) : key === AFTER.until ? v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v) : false;
   if (!ok) return { error: "That couldn't be saved." };
+  // a day that's gone would be reminded of straight away (30 Nov 2026)
+  if (key === AFTER.until && v && v <= istDay(new Date())) return { error: "Pick a day from tomorrow on." };
   const drop = key === AFTER.until ? [key, AFTER.told] : [key];
   try {
     await withUndo(
@@ -1258,6 +1261,8 @@ export async function setLeadAfter(id: string, key: string, value: string): Prom
           : prisma.$executeRaw`UPDATE "Lead" SET "vars" = jsonb_set(coalesce("vars", '{}'::jsonb) - ${drop}::text[], ARRAY[${key}::text], ${JSON.stringify(v)}::jsonb, true), "updatedAt" = now(), "editedByName" = ${who.name}, "editedAt" = now() WHERE id = ${id}`,
       { depth: 0 },
     );
+    // put off to a later day: the reminder it has now goes at once, not overnight
+    if (key === AFTER.until && v) await prisma.$executeRaw`DELETE FROM "Notice" WHERE id = (SELECT vars->>${AFTER.notice} FROM "Lead" WHERE id = ${id})`;
     return {};
   } catch (err) {
     return failed(err, "That couldn't be saved.");
