@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { graceCutoff, ordinal, overdueAudience, overdueText } from "./overdue.ts";
+import { graceCutoff, ordinal, overdueAudience, overdueText, tickedAt } from "./overdue.ts";
 
 test("Level 3: their Level 2 hears every time; Level 1 from the third", () => {
   assert.deepEqual(overdueAudience(1, "employee"), { leads: true, levelOne: false });
@@ -37,4 +37,25 @@ test("a new task's grace lasts until 3 PM (IST) the day after it was made", () =
   assert.equal(graceCutoff(new Date("2026-11-05T09:30:00Z")).toISOString(), "2026-11-04T18:30:00.000Z");
   // 5 Nov, 1 AM IST (4 Nov in UTC): yesterday's midnight in India
   assert.equal(graceCutoff(new Date("2026-11-04T19:30:00Z")).toISOString(), "2026-11-03T18:30:00.000Z");
+});
+
+test("a tick in that grace counts as done the day before", () => {
+  const made = new Date("2026-11-30T23:54:00+05:30");
+  const due = new Date("2026-11-30");
+  const tick = (at: string, task = { createdAt: made, dueDate: due as Date | null }) => tickedAt(task, new Date(at)).toISOString();
+  const eve = new Date("2026-11-30T23:59:59.999+05:30").toISOString();
+  assert.equal(tick("2026-12-01T01:11:00+05:30"), eve); // just past midnight
+  assert.equal(tick("2026-12-01T14:59:59+05:30"), eve); // up to 3 PM
+  // from 3 PM on, or ticked on the day itself: when it was ticked
+  for (const at of ["2026-12-01T15:00:00+05:30", "2026-11-30T23:58:00+05:30", "2026-12-02T10:00:00+05:30"]) assert.equal(tick(at), new Date(at).toISOString());
+  // not past its date, no date, made today, or made earlier (no grace): when it was ticked
+  const at = "2026-12-01T10:00:00+05:30";
+  for (const task of [
+    { createdAt: made, dueDate: new Date("2026-12-01") },
+    { createdAt: made, dueDate: null },
+    { createdAt: new Date("2026-12-01T09:00:00+05:30"), dueDate: due },
+    { createdAt: new Date("2026-11-29T23:59:00+05:30"), dueDate: due },
+  ]) assert.equal(tick(at, task), new Date(at).toISOString());
+  // a date before it was made: still the day before the tick, never before it was made
+  assert.equal(tick(at, { createdAt: made, dueDate: new Date("2026-11-27") }), eve);
 });

@@ -17,10 +17,23 @@ export function overdueAudience(strike: number, level: string): { leads: boolean
 // moment this gives are past it: today's midnight from 3 PM on, and
 // yesterday's before then.
 export function graceCutoff(now: Date): Date {
+  const midnight = midnightOf(now);
+  return new Date(now.getTime() - midnight >= 15 * 3_600_000 ? midnight : midnight - 86_400_000);
+}
+
+// when the day began in India
+function midnightOf(now: Date): number {
   const IST = 5.5 * 3_600_000;
-  const ist = new Date(now.getTime() + IST);
-  const midnight = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - IST;
-  return new Date(ist.getUTCHours() >= 15 ? midnight : midnight - 86_400_000);
+  return Math.floor((now.getTime() + IST) / 86_400_000) * 86_400_000 - IST;
+}
+
+// When a tick counts as done (Abhishek, 1 Dec 2026): a task made yesterday,
+// its date passed and still in that grace, was done yesterday and only
+// ticked late, so it's the last moment of that day. Any other tick, now.
+export function tickedAt(task: { createdAt: Date; dueDate: Date | null }, now: Date = new Date()): Date {
+  const midnight = new Date(midnightOf(now));
+  const inGrace = !!task.dueDate && task.dueDate < midnight && task.createdAt < midnight && task.createdAt >= graceCutoff(now);
+  return inGrace ? new Date(midnight.getTime() - 1) : now;
 }
 
 // "1st", "2nd", "3rd", "4th"

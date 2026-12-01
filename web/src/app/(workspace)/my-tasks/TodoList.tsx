@@ -23,7 +23,8 @@ import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { warmTask } from "../taskWarm";
 
 export type TodoKind = { id: string; name: string; workflow: string; clientFacing: boolean; department: string | null };
-type Done = { id: string; title: string; kind: "todo" | "task"; workflow?: string; at: string; client: string | null };
+// changed: when a to-do was really ticked (one in its 3 PM grace is finished, `at`, the day before)
+type Done = { id: string; title: string; kind: "todo" | "task"; workflow?: string; at: string; changed?: string; client: string | null };
 
 // one row, from either kind of task: a to-do of your own, or client work
 type Item = {
@@ -359,7 +360,7 @@ export function TodoList({
               : true;
     const shown = done.filter((d) => {
       const at = reopened.get(`${d.kind}${d.id}`);
-      return !(at && new Date(d.at).getTime() <= at) && inPeriod(dayOf(new Date(d.at)));
+      return !(at && new Date(d.changed ?? d.at).getTime() <= at) && inPeriod(dayOf(new Date(d.at)));
     });
     const months = new Map<string, Done[]>();
     for (const d of shown) {

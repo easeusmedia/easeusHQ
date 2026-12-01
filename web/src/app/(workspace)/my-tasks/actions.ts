@@ -11,6 +11,7 @@ import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { WORK_TASK_INCLUDE, workTaskCard } from "../workData";
 import { revalidatePath } from "next/cache";
 import { deleteForGood, departmentFromWords, recordDateChange } from "@/lib/taskTrack";
+import { tickedAt } from "@/lib/overdue";
 import type { WorkTaskStatus } from "@prisma/client";
 import { withUndo } from "@/lib/undo";
 
@@ -305,9 +306,10 @@ async function moveWorkTaskNow(taskId: string, status: WorkTaskStatus, sortOrder
   // completedAt is what work history is built from, so it records when the
   // work was actually finished. Set on the first arrival at `done` and left
   // alone on later moves within it; cleared if the task comes back out, so
-  // a reopened task doesn't sit in history claiming to be finished.
-  const existing = await prisma.workTask.findUnique({ where: { id: taskId }, select: { completedAt: true } });
-  const completedAt = status === "done" ? existing?.completedAt ?? new Date() : null;
+  // a reopened task doesn't sit in history claiming to be finished. Ticked
+  // in its 3 PM grace, it was finished the day before (lib/overdue tickedAt).
+  const existing = await prisma.workTask.findUnique({ where: { id: taskId }, select: { completedAt: true, createdAt: true, dueDate: true } });
+  const completedAt = status === "done" && existing ? existing.completedAt ?? tickedAt(existing) : null;
 
   const moved = await prisma.workTask.update({ where: { id: taskId }, data: { status, sortOrder, completedAt } });
   // a stage change is the thing most worth mirroring, so it goes up now

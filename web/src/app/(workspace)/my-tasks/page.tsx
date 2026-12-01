@@ -59,7 +59,7 @@ export default async function MyTasksPage() {
         todos={work.tasks}
         tasks={tasks}
         done={[
-          ...done.map((t) => ({ id: t.id, title: t.title, kind: "todo" as const, at: (t.completedAt ?? t.updatedAt).toISOString(), client: null })),
+          ...done.map((t) => ({ id: t.id, title: t.title, kind: "todo" as const, at: (t.completedAt ?? t.updatedAt).toISOString(), changed: t.updatedAt.toISOString(), client: null })),
           ...doneTasks.map((t) => ({ id: t.id, title: t.title, kind: "task" as const, workflow: t.workflow, at: (finished.get(t.id) ?? t.updatedAt).toISOString(), client: t.project.client.name })),
         ].sort((a, b) => b.at.localeCompare(a.at))}
         // each role's kinds of work (workData.ts roleKinds)

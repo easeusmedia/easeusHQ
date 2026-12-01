@@ -1,9 +1,12 @@
 import { prisma } from "./prisma";
 import { dayOf, shortDay } from "./editorKpi";
 import { effectiveRole, isFounder, isLead, type Viewer } from "./scope";
-import { ACTIVE_STATUSES, canTransition, workflowOf, type Role } from "./workflow";
+import { ACTIVE_STATUSES, canTransition, workflowOf, type Role, type TaskStatus } from "./workflow";
 import { needsGrade } from "./videoScore";
-import { graceCutoff, overdueAudience, overdueText } from "./overdue.ts";
+import { graceCutoff, overdueAudience, overdueText, tickedAt } from "./overdue.ts";
+import { reachesClient } from "./due";
+import { parseStageChange } from "./stages";
+import { refreshVideoScores } from "./videoScores";
 import { departmentFromTitle } from "./department.ts";
 
 // The record every task keeps, whichever kind it is (a client Task or a
@@ -196,6 +199,42 @@ const sweptMark = (now: Date) => `${dayOf(now)}${graceCutoff(now) >= new Date(`$
 export async function sweepIfDue(now = new Date()) {
   const last = await prisma.appSetting.findUnique({ where: { key: SWEPT } });
   if (last?.value !== sweptMark(now)) await sweepOverdue(now).catch(() => 0);
+}
+
+// ---------- a tick that counts for another day ----------
+
+// A client task's tick (made from `started` on) counts as done at `at`: its
+// move in the history, and its handoff and its file's delivered day when
+// this tick set them. Its updatedAt too, which History reads as when it was done.
+export async function countTickAt(id: string, started: Date, at: Date) {
+  const justSet = { gte: started };
+  await prisma.$transaction([
+    prisma.activityLog.updateMany({ where: { entity: "Task", entityId: id, createdAt: justSet }, data: { createdAt: at } }),
+    prisma.projectAsset.updateMany({ where: { taskId: id, deliveredAt: justSet }, data: { deliveredAt: at } }),
+    prisma.task.updateMany({ where: { id, handedOffAt: justSet }, data: { handedOffAt: at } }),
+    prisma.task.update({ where: { id }, data: { updatedAt: at } }),
+  ]);
+  await refreshVideoScores([id]).catch(() => {});
+}
+
+// A client task's tick in its 3 PM grace counts as the day before (lib/overdue
+// tickedAt). Not when it had reached the client by then (its deadline was
+// met), or someone moved it on today (it was finished today).
+export async function countTickInGrace(id: string, started: Date) {
+  const task = await prisma.task.findUnique({ where: { id }, select: { createdAt: true, dueDate: true, handedOffAt: true } });
+  const at = task && tickedAt(task, started);
+  if (!at || at >= started || (task.handedOffAt && task.handedOffAt < at)) return;
+  // ticked, put back and ticked again: the earlier ones go just before it,
+  // in order, so its history still ends with the tick
+  const moves = await prisma.activityLog.findMany({
+    where: { entity: "Task", entityId: id, action: { contains: " → " }, createdAt: { gt: new Date(at.getTime() - 1000), lt: started } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, action: true, createdAt: true },
+  });
+  const movedOn = (action: string) => !reachesClient(parseStageChange(action)?.from as TaskStatus);
+  if (moves.some((m) => m.createdAt > at && movedOn(m.action))) return;
+  await countTickAt(id, started, at);
+  await prisma.$transaction(moves.map((m, i) => prisma.activityLog.update({ where: { id: m.id }, data: { createdAt: new Date(at.getTime() - moves.length + i) } })));
 }
 
 // ---------- deleting ----------

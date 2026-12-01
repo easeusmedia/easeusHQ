@@ -8,7 +8,7 @@ import { destroySession, getRealViewer, getSessionUserId, requireOps } from "@/l
 import { dayOf } from "@/lib/editorKpi";
 import { assigneeWhere, canAssign, canEditTag, effectiveRole, isFounder, setsUp } from "@/lib/scope";
 import { getViewer } from "@/lib/viewer";
-import { deleteForGood, departmentFromWords, frozenFor, recordDateChange } from "@/lib/taskTrack";
+import { countTickAt, countTickInGrace, deleteForGood, departmentFromWords, frozenFor, recordDateChange } from "@/lib/taskTrack";
 import { withUndo } from "@/lib/undo";
 import { kindInTitle } from "@/lib/department";
 import { createInNotion, pushesToNotion, updateInNotion } from "@/lib/notionPush";
@@ -299,14 +299,25 @@ export async function moveTask(taskId: string, to: TaskStatus, extras: StatusCha
 // the tick on Home and My tasks: done (Delivered) in one tap
 // (with the final Drive link, when the tick had to ask for it)
 export async function tickTask(taskId: string, driveLink?: string): Promise<TaskFormState> {
-  return withUndo([{ kind: "task", id: taskId }], () => changeStatus(taskId, "delivered_and_uploaded", driveLink ? { driveLink } : {}, true));
+  return tick(taskId, "delivered_and_uploaded", driveLink ? { driveLink } : {});
 }
 
 // the tick on one only sent to the client so far (Abhishek, 28 Nov 2026):
 // Sent for client approval with its Frame.io link, left on their list to be
 // ticked again, with the Drive link, once it's delivered
 export async function tickToClient(taskId: string, frameioLink: string): Promise<TaskFormState> {
-  return withUndo([{ kind: "task", id: taskId }], () => changeStatus(taskId, "sent_for_client_approval", { frameioLink }, true));
+  return tick(taskId, "sent_for_client_approval", { frameioLink });
+}
+
+// either tick, counted for the day before in its 3 PM grace (lib/taskTrack);
+// a failure there never undoes the tick
+async function tick(taskId: string, to: TaskStatus, extras: StatusChangeExtras): Promise<TaskFormState> {
+  return withUndo([{ kind: "task", id: taskId }], async () => {
+    const started = new Date();
+    const res = await changeStatus(taskId, to, extras, true);
+    if (res.success) await countTickInGrace(taskId, started).catch((err) => console.error("tick: day before not kept", err));
+    return res;
+  });
 }
 
 // pure manual reordering within a column — no status change, no workflow
@@ -1146,12 +1157,7 @@ async function finishOverdueNow(kind: "task" | "work", id: string, day: string, 
     // done as a tick is (no Drive link asked of your own task)
     const res = await changeStatus(id, "delivered_and_uploaded", {}, true);
     if (res.error) return { error: res.error };
-    // its handoff too, when this is what set it (the deadline was met that day)
-    const now = await prisma.task.findUnique({ where: { id }, select: { handedOffAt: true } });
-    await prisma.$transaction([
-      prisma.task.update({ where: { id }, data: { updatedAt: at, ...(now?.handedOffAt && now.handedOffAt >= started ? { handedOffAt: at } : {}) } }),
-      prisma.activityLog.updateMany({ where: { entity: "Task", entityId: id, createdAt: { gte: started } }, data: { createdAt: at } }),
-    ]);
+    await countTickAt(id, started, at);
   }
   await Promise.all([
     // the due date kept (from and to the same): its record reads as ticked off late, not moved
