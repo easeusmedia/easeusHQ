@@ -78,3 +78,26 @@ test("a new project gets what the client's Deliverables list has, and nothing it
   // no list: the plan as it was
   assert.deepEqual(planFromDeliverables(DEFAULT_PLAN, []), DEFAULT_PLAN);
 });
+
+test("the number in the client's list is how many a project gets", () => {
+  const files = (listed: { name: string; detail: string | null }[], project: string) => {
+    const plan = planFromDeliverables(DEFAULT_PLAN, listed);
+    return planDeliverables(plan, plan.filter((p) => p.count > 0).map((p) => p.type), project, "2026-12-02").map((d) => d.name).sort();
+  };
+  // one reel and one thumbnail: not the blueprint's six, and the reel is the project itself
+  assert.deepEqual(files([{ name: "Reels", detail: "1 per project" }, { name: "Thumbnails", detail: "1 per project" }], "[Home] Reel 12"), ["[Home] Reel 12", "[Home] Reel 12 Thumbnail"]);
+  // written in the name instead, and any other number
+  assert.deepEqual(files([{ name: "1 reel per video", detail: null }], "Reel 12 - Sunscreen"), ["Reel 12 - Sunscreen"]);
+  assert.equal(files([{ name: "Short-form clips", detail: "3 per episode" }], "X").length, 3);
+  // a reel in a project that isn't one says what it is
+  assert.deepEqual(files([{ name: "Reels", detail: "1 per project" }], "Jane Doe"), ["Jane Doe Reel"]);
+});
+
+test("a number that isn't for a project leaves the blueprint's", () => {
+  const counts = (listed: { name: string; detail: string | null }[]) => Object.fromEntries(planFromDeliverables(DEFAULT_PLAN, listed).map((p) => [p.type, p.count]));
+  for (const detail of ["2 per month", "2 long-form episodes per cycle (3 guest + 1 solo per batch)", "For all content", "", null]) assert.equal(counts([{ name: "Long-form episodes", detail }])["YouTube Long-Form"], 1, String(detail));
+  assert.equal(counts([{ name: "Reels", detail: "12 per month" }]).Reel, 6);
+  // a kind the blueprint has none of still gets one
+  assert.equal(counts([{ name: "Bonus reels", detail: "4 per month" }])["Bonus Reel"], 1);
+  assert.equal(counts([{ name: "Bonus reels", detail: "2 per episode" }])["Bonus Reel"], 2);
+});

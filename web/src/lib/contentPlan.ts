@@ -125,7 +125,8 @@ export const DELIVERABLE_LABEL: Record<string, string> = {
 // project and due by the blueprint: what the project page lists (and the
 // client's), each filled in with its link later and every part editable.
 // Whatever deliverable is picked appears (Abhishek, 20 Oct 2026): one the
-// blueprint has none of gets one, due on its day.
+// blueprint has none of gets one, due on its day. A project that is itself
+// the one reel ("Reel 12") gives it its own name, not "Reel 12 Reel".
 export function planDeliverables(
   plan: PlanItem[],
   types: string[],
@@ -139,16 +140,20 @@ export function planDeliverables(
   return planTasks(picked, types, projectName, start, deadline).map((t) => {
     const n = (seen[t.type] = (seen[t.type] ?? 0) + 1);
     const label = DELIVERABLE_LABEL[t.type] ?? t.type;
-    return { name: `${projectName} ${label}${counts[t.type] > 1 ? ` ${n}` : ""}`, type: t.type, due: t.due };
+    const itself = counts[t.type] === 1 && new RegExp(`\\b${label}\\s*#?\\d`, "i").test(projectName);
+    return { name: itself ? projectName : `${projectName} ${label}${counts[t.type] > 1 ? ` ${n}` : ""}`, type: t.type, due: t.due };
   });
 }
 
 // What a new project gets follows the client's own Deliverables list
 // (Abhishek, 27 Nov 2026: whatever is in their deliverables is always on a
-// new project): a kind of file listed there gets its blueprint's number
-// (else the number in its detail, "6 per podcast episode", else one); a kind
-// not listed gets none. Services (SEO, channel management, analytics) make
-// no file. A client with no list, or none of its kinds in it, keeps the plan.
+// new project): a kind of file listed there gets the number its line gives
+// for a project or an episode ("1 per project", "6 per podcast episode":
+// Abhishek, 2 Dec 2026, when a client's one reel came out as six), else its
+// blueprint's, else one; a kind not listed gets none. A number for anything
+// else ("2 per month", "2 per cycle") says nothing about a project. Services
+// (SEO, channel management, analytics) make no file. A client with no list,
+// or none of its kinds in it, keeps the plan.
 const LISTED: [RegExp, string][] = [
   [/trailer/i, "Reel Trailer"],
   [/bonus/i, "Bonus Reel"],
@@ -158,14 +163,14 @@ const LISTED: [RegExp, string][] = [
   [/\bcopy\b|description/i, "YouTube Copy"],
   [/\breels?\b|short[- ]?form|clips?\b/i, "Reel"],
 ];
+const PER_PROJECT = /\b(\d{1,2})\b[^\d]*?\bper\s+(?:podcast\s+)?(?:project|episode|video)\b/i;
 export function planFromDeliverables(plan: PlanItem[], listed: { name: string; detail: string | null }[]): PlanItem[] {
-  const found = new Map<string, number | null>();
+  const found = new Map<string, number>();
   for (const d of listed) {
     const type = LISTED.find(([re]) => re.test(d.name))?.[1];
     if (!type || found.has(type)) continue;
-    const n = Number(d.detail?.match(/\b(\d{1,2})\b/)?.[1] ?? NaN);
-    found.set(type, n > 0 ? n : null);
+    found.set(type, Number(PER_PROJECT.exec(d.detail ?? "")?.[1] ?? PER_PROJECT.exec(d.name)?.[1] ?? 0));
   }
   if (!found.size) return plan;
-  return plan.map((p) => (found.has(p.type) ? { ...p, count: p.count > 0 ? p.count : (found.get(p.type) ?? 1) } : { ...p, count: 0 }));
+  return plan.map((p) => ({ ...p, count: found.has(p.type) ? Math.min(30, found.get(p.type) || p.count || 1) : 0 }));
 }
