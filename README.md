@@ -40,6 +40,8 @@ On Windows, the first `npm run setup` stops because it can't sign in to Postgres
 
 4. Open http://localhost:3000. The sign-in is `abhishek@easeus.media`, and the password is `LOCAL_PASSWORD` in `web/.env`. That account exists only on your computer.
 
+**Same people as the team (optional):** save the `easeus-people.json` file Abhishek sends you privately, then run `npm run people <path to the file>`. Everyone it adds uses your `LOCAL_PASSWORD`. Never put the file on GitHub.
+
 Your copy has sample people, clients, tasks and leads. Nothing you do in it reaches the live site. Drive, Gmail, Frame.io, Notion and the AI features aren't connected in it.
 
 ## Each feature

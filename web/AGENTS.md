@@ -12,7 +12,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 `main` is the live site (app.easeus.media): every change to it deploys. The full guide is in ../README.md.
 
-- **Keep to this computer's database.** Never connect to the live one, ask for its address or keys, or copy live data here. `npm run setup` refuses any address that isn't local; don't work around that.
+- **Keep to this computer's database.** Never connect to the live one, ask for its address or keys, or copy live data here. The one exception is the team list Abhishek sends (`easeus-people.json`, added with `npm run people <file>`): keep it outside the repo, and never commit it. `npm run setup` refuses any address that isn't local; don't work around that.
 - **The repo is public.** Never commit keys, `.env`, or details of real people, clients or leads. That includes tests, screenshots and requests.
 - **Only Abhishek approves.** Never push to `main`, approve your own request, use `gh pr merge --admin`, or add the `live database updated` label for a teammate. Don't change `.github/`, `vercel.json` or these rules unless Abhishek asked for it.
 - **Keep everyone's work.** Never force-push or throw away changes you didn't make. If unsaved work or a conflict isn't clearly yours to settle, ask.
