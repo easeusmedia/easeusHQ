@@ -164,6 +164,11 @@ export type FrameioFile = {
   ready: boolean;
   createdAt: string | null;
   downloadUrl: string | null;
+  // its real shape and length (in seconds), as Frame.io read them from the
+  // file; null until it has
+  width: number | null;
+  height: number | null;
+  seconds: number | null;
 };
 
 type RawFile = {
@@ -175,6 +180,7 @@ type RawFile = {
   media_type?: string;
   created_at?: string;
   media_links?: { original?: { download_url?: string } };
+  metadata?: { field_definition_name?: string; value?: unknown }[];
 };
 
 type RawAsset = RawFile & { head_version?: RawFile };
@@ -265,7 +271,11 @@ export async function shareComments(shareId: string): Promise<FrameioComment[]> 
 // The addresses are short-lived signed URLs. They are fetched at the moment
 // they're used and never stored, so a copy always re-lists the share.
 export async function shareFiles(shareId: string): Promise<FrameioFile[]> {
-  const { assets } = await shareAssets(shareId, "?include=media_links.original");
+  const { assets } = await shareAssets(shareId, "?include=media_links.original,metadata");
+  const measured = (f: RawFile, field: string) => {
+    const value = f.metadata?.find((m) => m.field_definition_name === field)?.value;
+    return typeof value === "number" ? value : null;
+  };
   return assets
     .map((a) => (a.type === "version_stack" && a.head_version ? a.head_version : a))
     .filter((f) => (f.type ?? "file") === "file")
@@ -277,6 +287,9 @@ export async function shareFiles(shareId: string): Promise<FrameioFile[]> {
       ready: (f.status ?? "") === "transcoded" && !!f.media_links?.original?.download_url,
       createdAt: f.created_at ?? null,
       downloadUrl: f.media_links?.original?.download_url ?? null,
+      width: measured(f, "Resolution - Width"),
+      height: measured(f, "Resolution - Height"),
+      seconds: measured(f, "Duration"),
     }));
 }
 

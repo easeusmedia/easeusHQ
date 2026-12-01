@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliveryFileName, isTypeFolder, matchFolder, normalizeFolderName, projectFolderScore, typeFolder } from "./driveNames.ts";
+import { deliveryFileName, isTypeFolder, isVertical, matchFolder, normalizeFolderName, projectFolderScore, sameVideo, typeFolder } from "./driveNames.ts";
 
 // the real contents of Creative Exports, which is what this has to survive
 const EXISTING = [
@@ -160,4 +160,41 @@ test("a delivered file is named for the piece it is: Reel 6 - Libido.mp4", () =>
   assert.equal(name("Reel 115 - Skin Barrier", null, "Reel", { client: "Dr Tego", project: "Reel 115 - Skin Barrier", fileName: "Dr Tego Reel-1.mp4" }), "Reel 115 - Skin Barrier.mp4");
   assert.equal(name("Sarah Jayne Dunn Reel 2", null, "Reel", { client: "Elle Sera", project: "Sarah Jayne Dunn", fileName: "Sarah Jayne Dunn Reel 2 Final.mp4" }), "Reel 2.mp4");
   assert.equal(name("Some task", null, null), null);
+});
+
+const video = (width: number | null, height: number | null, seconds: number | null, ready = true) => ({ width, height, seconds, ready });
+
+test("a video's horizontal and vertical formats are delivered together, whatever they're called", () => {
+  const wide = video(3840, 2160, 65.3);
+  const tall = video(1080, 1920, 65.5);
+  assert.equal(sameVideo([wide, tall]), true);
+  assert.equal(sameVideo([tall, wide]), true);
+  assert.equal(sameVideo([wide, tall, video(1080, 1080, 65)]), true); // and a square one
+  assert.deepEqual([wide, tall, video(1080, 1080, 65), video(null, null, null)].map(isVertical), [false, true, false, false]);
+  // still processing, its shape not known yet: the other isn't delivered without it
+  assert.equal(sameVideo([wide, video(null, null, null, false)]), true);
+
+  for (const files of [
+    [wide], // on its own
+    [], // nothing
+    [tall, video(1080, 1920, 65.5)], // two versions, or two reels
+    [wide, tall, video(1080, 1920, 65)],
+    [tall, video(1080, 1920, 40), video(null, null, null, false)],
+    [video(1920, 1080, 3600), tall], // an episode and a reel from it
+    [wide, video(null, null, null)], // finished, but its shape can't be told
+    [video(1280, 720, null), video(720, 1280, null)], // two pictures
+  ])
+    assert.equal(sameVideo(files), false, JSON.stringify(files));
+});
+
+test("a vertical trailer or full length says so, so it's never the other one's v2", () => {
+  const saved = (type: string, title: string, fileName: string, vertical: boolean, taken: string[] = []) =>
+    deliveryFileName({ type, title, originalTitle: "Trailer - Jane Doe", client: "Acme", project: "Jane Doe", fileName, vertical }, taken);
+  for (const fileName of ["Trailer Reel.mp4", "Trailer.mp4", "Trailer_Reel_v3.mp4", "Jane Doe Trailer (Reel Format).mp4", "Trailer 9x16.mp4", "Trailer_1080x1920.mp4"]) {
+    assert.equal(saved("Trailer", "Jane Doe Trailer", fileName, true, ["Trailer.mp4"]), "Trailer Vertical.mp4", fileName);
+    assert.equal(saved("Trailer", "Jane Doe Trailer", fileName, false), "Trailer.mp4", fileName);
+  }
+  assert.equal(saved("Trailer", "Jane Doe Trailer", "Trailer.mp4", true, ["Trailer.mp4", "Trailer Vertical.mp4"]), "Trailer Vertical v2.mp4");
+  assert.equal(saved("YouTube Long-Form", "Jane Doe Full Length", "Episode.mov", true), "Full Length Vertical.mov");
+  assert.equal(saved("Reel", "Jane Doe Reel 2", "Reel 2.mp4", true), "Reel 2.mp4"); // a reel always is
 });

@@ -239,23 +239,18 @@ export async function subfolders(parentId: string): Promise<{ id: string; name: 
 // there under a differently-punctuated name ("Dr. Tego" for Dr Tego)
 // rather than creating a second one beside it.
 // What's directly in a folder: files and folders, with when each went into Drive
-// (a video's length too, in seconds, where Drive knows it)
-export async function children(folderId: string): Promise<{ id: string; name: string; folder: boolean; createdTime: string; seconds?: number }[]> {
+// (a file's size in bytes; a video's length too, in seconds, where Drive knows it)
+export async function children(folderId: string): Promise<{ id: string; name: string; folder: boolean; createdTime: string; size?: number; seconds?: number }[]> {
   const query = `'${folderId}' in parents and trashed=false`;
-  const out: { id: string; name: string; folder: boolean; createdTime: string; seconds?: number }[] = [];
+  const out: { id: string; name: string; folder: boolean; createdTime: string; size?: number; seconds?: number }[] = [];
   let page = "";
   do {
-    const found = await driveFetch(`drive/v3/files?q=${encodeURIComponent(query)}&fields=nextPageToken,files(id,name,mimeType,createdTime,videoMediaMetadata(durationMillis))&pageSize=1000${page ? `&pageToken=${page}` : ""}&${SHARED}`, { method: "GET" });
-    for (const f of (found.files ?? []) as { id: string; name: string; mimeType: string; createdTime: string; videoMediaMetadata?: { durationMillis?: string } }[])
-      out.push({ id: f.id, name: f.name, folder: f.mimeType === "application/vnd.google-apps.folder", createdTime: f.createdTime, ...(f.videoMediaMetadata?.durationMillis ? { seconds: Number(f.videoMediaMetadata.durationMillis) / 1000 } : {}) });
+    const found = await driveFetch(`drive/v3/files?q=${encodeURIComponent(query)}&fields=nextPageToken,files(id,name,mimeType,createdTime,size,videoMediaMetadata(durationMillis))&pageSize=1000${page ? `&pageToken=${page}` : ""}&${SHARED}`, { method: "GET" });
+    for (const f of (found.files ?? []) as { id: string; name: string; mimeType: string; createdTime: string; size?: string; videoMediaMetadata?: { durationMillis?: string } }[])
+      out.push({ id: f.id, name: f.name, folder: f.mimeType === "application/vnd.google-apps.folder", createdTime: f.createdTime, ...(f.size ? { size: Number(f.size) } : {}), ...(f.videoMediaMetadata?.durationMillis ? { seconds: Number(f.videoMediaMetadata.durationMillis) / 1000 } : {}) });
     page = found.nextPageToken ?? "";
   } while (page);
   return out;
-}
-
-// The names of the files in a folder (not its folders)
-export async function fileNames(folderId: string): Promise<string[]> {
-  return (await children(folderId)).filter((f) => !f.folder).map((f) => f.name);
 }
 
 // A folder renamed, or moved from one folder to another

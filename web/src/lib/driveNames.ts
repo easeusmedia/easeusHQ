@@ -121,7 +121,9 @@ export const isTypeFolder = (name: string) => TYPE_FOLDERS.some(([, names]) => n
 // ("Liberty Mills Reel 6 [Libido]"), else what the task was first called,
 // else the file's own name, each without the client, the project and words
 // like Edit ("CL - Mentors" is Mentors). Thumbnails are numbered in the
-// folder, 1, 2, 3, as each test one goes in (Abhishek, 26 Nov 2026).
+// folder, 1, 2, 3, as each test one goes in (Abhishek, 26 Nov 2026). A
+// trailer or a full length in the vertical format says so ("Trailer
+// Vertical"), so it isn't taken for a newer version; a reel always is.
 const KIND_LABEL: [RegExp, string][] = [
   [/trailer/i, "Trailer"],
   [/bonus/i, "Bonus Reel"],
@@ -133,7 +135,22 @@ const KIND_LABEL: [RegExp, string][] = [
   [/reel/i, "Reel"],
 ];
 // words that say what a file is or how it was made, never its topic (an editor's export is often "Sequence 01" or "export final v2")
-const GENERIC = /\b(reels?|trailers?|thumbnails?|long[- ]?form|full[- ]?length|podcast|episodes?|edits?|edited|final|design|rectification|correction|conversion|vertical|horizontal|format|flow|exports?|exported|sequence|render(ed)?|untitled|comp|master|draft|cut|copy|new|updated?|revised?|fixed|h\.?26[45]|hd|uhd|4k|\d{3,4}p|mp4|mov|v\d+|\d+)\b/gi;
+const GENERIC = /\b(reels?|trailers?|thumbnails?|long[- ]?form|full[- ]?length|podcast|episodes?|edits?|edited|final|design|rectification|correction|conversion|vertical|horizontal|portrait|landscape|square|format|flow|exports?|exported|sequence|render(ed)?|untitled|comp|master|draft|cut|copy|new|updated?|revised?|fixed|h\.?26[45]|hd|uhd|4k|\d{3,4}p|mp4|mov|v\d+|\d+\s*[x×:]\s*\d+|\d+)\b/gi;
+
+// One video's formats (Abhishek, 1 Dec 2026: a trailer comes horizontal and
+// vertical), told by the videos themselves and never by their names (the
+// vertical one was called "Trailer Reel"): each a different shape, all about
+// as long. Two of the same shape are versions or different videos, and only
+// one of those is the one to deliver. One that Frame.io is still processing
+// may have no shape yet: it counts, so the rest don't go without it.
+type Picture = { ready: boolean; width: number | null; height: number | null; seconds: number | null };
+export const isVertical = (f: Pick<Picture, "width" | "height">) => !!f.width && !!f.height && f.height > f.width;
+export function sameVideo(files: Picture[]): boolean {
+  const known = files.filter((f) => f.width && f.height && f.seconds);
+  if (files.length < 2 || files.some((f) => f.ready && !known.includes(f))) return false;
+  const lengths = known.map((f) => f.seconds!);
+  return new Set(known.map((f) => Math.sign(f.width! - f.height!))).size === known.length && Math.min(...lengths) >= 0.9 * Math.max(...lengths);
+}
 
 function topicOf(title: string, original: string | null, names: string[], fileName = ""): string | null {
   const tidy = (t: string) => t.replace(/\s+/g, " ").replace(/^[\s\-–—:·|,.]+|[\s\-–—:·|,.]+$/g, "").trim();
@@ -142,7 +159,7 @@ function topicOf(title: string, original: string | null, names: string[], fileNa
   const bracket = title.match(/\[([^\]]+)\]\s*$/)?.[1];
   if (bracket && tidy(bracket)) return tidy(bracket);
   // what it was first called, then the file's own name ("Reel-2[Libido].mp4")
-  for (const from of [original, fileName.replace(/\.[A-Za-z0-9]{2,5}$/, "")]) {
+  for (const from of [original, fileName.replace(/\.[A-Za-z0-9]{2,5}$/, "").replace(/_+/g, " ")]) {
     const found = from ? cleaned(from, names, tidy) : null;
     if (found) return found;
   }
@@ -170,7 +187,7 @@ function cleaned(original: string, names: string[], tidy: (t: string) => string)
 // we don't name (it keeps the name it came with). taken: names already in
 // the folder, so a second copy is "Reel 6 - Libido v2.mp4", never over one.
 export function deliveryFileName(
-  a: { type: string | null; title: string; originalTitle: string | null; client: string; project: string; fileName: string },
+  a: { type: string | null; title: string; originalTitle: string | null; client: string; project: string; fileName: string; vertical?: boolean },
   taken: string[] = [],
 ): string | null {
   const label = a.type ? KIND_LABEL.find(([re]) => re.test(a.type!))?.[1] : null;
@@ -181,7 +198,8 @@ export function deliveryFileName(
   const own = a.title.match(/\b(?:reel|trailer|thumbnail|long[- ]?form|audio)\s*#?\s*(\d+)\b/i)?.[1];
   const n = label === "Thumbnail" ? next() : own ? Number(own) : /reel/i.test(label) ? next() : null;
   const topic = label === "Thumbnail" ? null : topicOf(a.title, a.originalTitle, [a.client, a.project], a.fileName);
-  const base = `${label}${n ? ` ${n}` : ""}${topic ? ` - ${topic}` : ""}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
+  const format = a.vertical && ["Trailer", "Full Length"].includes(label) ? " Vertical" : "";
+  const base = `${label}${n ? ` ${n}` : ""}${format}${topic ? ` - ${topic}` : ""}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
   const have = new Set(taken.map((t) => t.toLowerCase()));
   let name = `${base}${ext}`;
   for (let v = 2; have.has(name.toLowerCase()); v++) name = `${base} v${v}${ext}`;

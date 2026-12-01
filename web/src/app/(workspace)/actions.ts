@@ -14,12 +14,12 @@ import { kindInTitle } from "@/lib/department";
 import { createInNotion, pushesToNotion, updateInNotion } from "@/lib/notionPush";
 import { matchClient } from "@/lib/notionMapping";
 import { STAGE, movedByHand, stageChangeAction } from "@/lib/stages";
-import { frameioConnected, shareFiles, shareIdFrom } from "@/lib/frameio";
+import { frameioConnected, shareFiles, shareIdFrom, type FrameioFile } from "@/lib/frameio";
 import { handedOffStamp } from "@/lib/due";
 import { isLetter, needsGrade } from "@/lib/videoScore";
 import { refreshVideoScores } from "@/lib/videoScores";
-import { exportFolder, fileNames, uploadFromUrl } from "@/lib/drive";
-import { deliveryFileName } from "@/lib/driveNames";
+import { children, exportFolder, uploadFromUrl } from "@/lib/drive";
+import { deliveryFileName, isVertical, sameVideo } from "@/lib/driveNames";
 import { driveBatchOf } from "@/lib/invoiceBatches";
 import { typesOf } from "@/lib/deliverableMatch";
 import { redirect } from "next/navigation";
@@ -969,6 +969,11 @@ export type DeliverableFile = {
   size: number | null;
   ready: boolean;
   destination: string;
+  // ticked to start with: every format of a single video. Several different
+  // videos in one share are left to be picked.
+  picked: boolean;
+  // the delivery's link is a horizontal one's, when there is one
+  vertical: boolean;
 };
 
 // What's on the other end of this task's review link, and where it would go.
@@ -994,8 +999,9 @@ export async function frameioFileForTask(
 
     // where each would go and what it would be called, found or to be made, without making anything
     const where = await deliveryFolder(taskId, true).catch(() => null);
-    const destination = (name: string) => (where ? `${where.path} / ${where.nameFor(name)}` : `Creative Exports / ${task.project.client.name} / ${task.project.name || task.project.type}`);
-    return { files: files.map((f) => ({ id: f.id, name: f.name, size: f.size, ready: f.ready, destination: destination(f.name) })) };
+    const destination = (f: FrameioFile) => (where ? `${where.path} / ${where.already(f)?.name ?? where.nameFor(f)}` : `Creative Exports / ${task.project.client.name} / ${task.project.name || task.project.type}`);
+    const together = sameVideo(files);
+    return { files: files.map((f) => ({ id: f.id, name: f.name, size: f.size, ready: f.ready, destination: destination(f), picked: together, vertical: isVertical(f) })) };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Couldn't reach Frame.io." };
   }
@@ -1046,10 +1052,16 @@ async function deliveryFolder(taskId: string, preview: boolean) {
   const folder = await exportFolder(project.client.name, project.name || project.type, { type, others, year, batch, preview });
   // what a file is saved as there ("Reel 6 - Libido.mp4", lib/driveNames),
   // past the names already in it; a kind we don't name keeps its own
-  const taken = folder.id ? await fileNames(folder.id) : [];
-  const nameFor = (fileName: string) =>
-    deliveryFileName({ type, title: task.title, originalTitle: task.originalTitle, client: project.client.name, project: project.name || project.type, fileName }, taken) ?? fileName;
-  return { ...folder, nameFor };
+  const files = folder.id ? (await children(folder.id)).filter((f) => !f.folder) : [];
+  const nameFor = (file: FrameioFile) =>
+    deliveryFileName(
+      { type, title: task.title, originalTitle: task.originalTitle, client: project.client.name, project: project.name || project.type, fileName: file.name, vertical: isVertical(file) },
+      files.map((f) => f.name),
+    ) ?? file.name;
+  // the same file (its size agrees to the byte) when it's already there:
+  // trying again after one of several copies failed never makes a second
+  const already = (file: FrameioFile) => (file.size ? files.find((f) => f.size === file.size) : undefined);
+  return { ...folder, nameFor, already };
 }
 
 // Copies it, and hands back the Drive link so the delivery can carry it.
@@ -1078,7 +1090,9 @@ export async function copyFrameioFileToDrive(
 
     const folder = await deliveryFolder(taskId, false);
     if (!folder) return { error: "This task no longer exists." };
-    const name = folder.nameFor(file.name);
+    const there = folder.already(file);
+    if (there) return { url: `https://drive.google.com/file/d/${there.id}/view`, path: `${folder.path} / ${there.name}` };
+    const name = folder.nameFor(file);
     const uploaded = await uploadFromUrl(file.downloadUrl, { name, type: file.mediaType ?? "video/mp4", size: file.size ?? 0 }, folder.id);
     return { url: uploaded.url, path: `${folder.path} / ${name}` };
   } catch (err) {
