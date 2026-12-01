@@ -8,9 +8,10 @@ import { getViewer } from "@/lib/viewer";
 import { withUndo } from "@/lib/undo";
 import { moveToReplied, undoReplied } from "@/lib/leadMoves";
 import { withTabTag } from "@/lib/leadTags";
+import { makeOther, marketFor, offerTags, pairOf, portalOf, tabOf } from "@/lib/leadMarkets";
 import { dayOf as istDay } from "@/lib/editorKpi";
-import { addsPages, addsStages, buildsDepartment, DEPT, editsTemplates, isFounder, setsUp, worksDepartment } from "@/lib/scope";
-import { AlreadyThere, channelsIn, channelsOfValues, linkKind, NEEDS_CONTACT, reachable, sameChannel, sameLine, takeTurns, type SameLead } from "@/lib/leadDupes";
+import { addsPages, addsStages, buildsDepartment, DEPT, editsTemplates, isFounder, leadWhere, seesLead, setsUp, worksDepartment, type OwnedLead } from "@/lib/scope";
+import { AlreadyThere, channelsIn, channelsOfValues, linkKind, NEEDS_CONTACT, reachable, registered, sameChannel, sameLine, takeTurns, type SameLead } from "@/lib/leadDupes";
 import {
   AFTER,
   REPLY_KEY,
@@ -52,7 +53,7 @@ import {
   type Approval,
   type Opener,
 } from "@/lib/space";
-import { DEAD_STAGE, makeSheet, movedValues, SHEET_STAGE } from "@/lib/leadSheet";
+import { DEAD_STAGE, makeSheet, movedValues, offerFor, offerNames, offersOf, sameName, SHEET_STAGE, TAGS, withoutOffers } from "@/lib/leadSheet";
 import { leadLine, leadTerms } from "@/lib/leadSearch";
 import { callClaude, HAIKU } from "@/lib/ai";
 
@@ -62,10 +63,12 @@ import { callClaude, HAIKU } from "@/lib/ai";
 // returns { error } rather than throwing: production hides thrown messages.
 
 type Done = { error?: string };
-type Who = { id: string; name: string; canBuild: boolean };
+// founder: Level 1, who sees and hands out everyone's leads (lib/scope seesLead)
+type Who = { id: string; name: string; role: string; email: string; canBuild: boolean; founder: boolean };
 
 const SESSION_ENDED = "Your session has ended. Please sign in again.";
 const NO_ACCESS = "You don't have access to this department.";
+const NO_LEAD = "That lead no longer exists.";
 const BUILDERS_ONLY = "Only Level 1 and Admin & Technical's Level 2 can rename, add or delete these.";
 const TEMPLATE_EDITORS_ONLY = "Only Level 1, Sales' Level 2 and Admin & Technical's Level 2 can change the templates.";
 // who may write and change a board's templates (lib/scope editsTemplates)
@@ -83,8 +86,22 @@ async function whoFor(teamId: string, build = false): Promise<Who | { error: str
   if (!worksDepartment(viewer, teamId)) return { error: NO_ACCESS };
   const canBuild = buildsDepartment(viewer, teamId);
   if (build && !canBuild) return { error: BUILDERS_ONLY };
-  return { id: viewer.id, name: viewer.name, canBuild };
+  return { id: viewer.id, name: viewer.name, role: viewer.role, email: viewer.email, canBuild, founder: isFounder(viewer) };
 }
+// The same, for a lead: one they can't see isn't there for them (lib/scope seesLead)
+async function whoForLead(lead: OwnedLead & { board: { teamId: string } }): Promise<Who | { error: string }> {
+  const who = await whoFor(lead.board.teamId);
+  return "error" in who || seesLead(who, lead) ? who : { error: NO_LEAD };
+}
+// Level 1 looking as someone (View as) is told what that person would be, by
+// the checks that only read: whose page it is comes with them. Nobody else
+// can ask as anyone but themselves, and anything saved is still Level 1's.
+async function askerOf(who: Who, viewerId?: string): Promise<{ id: string; role: string; email: string }> {
+  const them = who.founder && viewerId && viewerId !== who.id ? await prisma.user.findUnique({ where: { id: viewerId }, select: { id: true, role: true, email: true } }) : null;
+  return them ?? who;
+}
+// what that needs of a lead's board
+const OWNED = { teamId: true, team: { select: { slug: true } } } as const;
 
 const isSales = async (teamId: string) => (await prisma.team.findUnique({ where: { id: teamId }, select: { slug: true } }))?.slug === DEPT.sales;
 
@@ -123,7 +140,7 @@ async function boardOfField(id: string) {
 async function leadWithBoard(id: string) {
   return prisma.lead.findUnique({
     where: { id },
-    select: { id: true, title: true, boardId: true, stageId: true, assignedToId: true, values: true, board: { select: { teamId: true } }, stage: { select: { name: true } } },
+    select: { id: true, title: true, boardId: true, stageId: true, assignedToId: true, values: true, board: { select: OWNED }, stage: { select: { name: true } } },
   });
 }
 
@@ -178,7 +195,8 @@ async function copyStructure(tx: Prisma.TransactionClient, fromId: string, into:
 // A new section (on the department), portal (in a section) or board (in a
 // portal); blank, or a copy of another one's structure. Under Leads, a new
 // tab is always a blank spreadsheet. A blank board starts
-// with three stages so it's usable at once.
+// with three stages so it's usable at once. In Sales, a new portal or Leads
+// tab is a new market, and its other page is made with it (lib/leadMarkets).
 export async function createSpace(input: { teamId: string; parentId: string | null; name: string; copyFromId?: string | null }): Promise<Done & { id?: string; slug?: string; kind?: SpaceKind }> {
   const who = await whoFor(input.teamId);
   if ("error" in who) return who;
@@ -200,18 +218,24 @@ export async function createSpace(input: { teamId: string; parentId: string | nu
     }
     const siblings = await prisma.space.findMany({ where: { teamId: input.teamId, parentId: input.parentId }, select: { slug: true, name: true, sortOrder: true } });
     if (siblings.some((s) => s.name.toLowerCase() === name.toLowerCase())) return { error: `"${name}" already exists here.` };
-    const slug = uniqueSlug(name, siblings.map((s) => s.slug));
+    const market = (sheet || kind === "portal") && (await isSales(input.teamId)) ? await marketFor(input.teamId, sheet ? "tab" : "portal", name) : null;
+    const slug = market?.slug ?? uniqueSlug(name, siblings.map((s) => s.slug));
     const sortOrder = Math.max(0, ...siblings.map((s) => s.sortOrder)) + 1;
 
     let id: string;
-    // undone, it goes with everything made in it (a copy's whole structure)
-    const added = (made: string) => [{ table: "Space", id: made }];
+    let otherId: string | null = null;
+    const withOther = async (tx: Prisma.TransactionClient, made: string) => {
+      if (market?.other) otherId = await makeOther(tx, market.other, { teamId: input.teamId, name, slug, createdById: who.id });
+      return made;
+    };
+    // undone, it goes with everything made in it (a copy's whole structure), and its other page
+    const added = (made: string) => [made, ...(otherId ? [otherId] : [])].map((x) => ({ table: "Space", id: x }));
     const step = { depth: 9, label: `Added ${sheet ? "tab" : kind} "${name}"` };
     if (input.copyFromId && !sheet) {
       const source = await spaceOf(input.copyFromId);
       if (!source || source.teamId !== input.teamId) return { error: "The page to copy no longer exists." };
       if (source.kind !== kind) return { error: `Only another ${kind} can be copied here.` };
-      id = await withUndo(added, () => prisma.$transaction((tx) => copyStructure(tx, source.id, { teamId: input.teamId, parentId: input.parentId, name, slug, sortOrder }, who.id), { timeout: 30_000 }), step);
+      id = await withUndo(added, () => prisma.$transaction(async (tx) => withOther(tx, await copyStructure(tx, source.id, { teamId: input.teamId, parentId: input.parentId, name, slug, sortOrder }, who.id)), { timeout: 30_000 }), step);
     } else {
       id = await withUndo(added, () => prisma.$transaction(async (tx) => {
         const made = await tx.space.create({ data: { teamId: input.teamId, parentId: input.parentId, kind, name, slug, sortOrder, createdById: who.id } });
@@ -224,7 +248,7 @@ export async function createSpace(input: { teamId: string; parentId: string | nu
               { boardId: made.id, name: "Done", color: "green", sortOrder: 3 },
             ],
           });
-        return made.id;
+        return withOther(tx, made.id);
       }), step);
     }
     refreshTree();
@@ -291,7 +315,21 @@ export async function renameSpace(id: string, name: string): Promise<Done> {
   try {
     const clash = await prisma.space.findFirst({ where: { teamId: space.teamId, parentId: space.parentId, id: { not: id }, name: { equals: n, mode: "insensitive" } }, select: { id: true } });
     if (clash) return { error: `"${n}" already exists here.` };
-    await withUndo([{ table: "Space", id }], () => prisma.space.update({ where: { id }, data: { name: n } }), { depth: 0, label: `Renamed "${space.name}" to "${n}"` });
+    // a market's two pages go by one name (lib/leadMarkets); an outreach
+    // board and its Leadwell leads' tag by another
+    const pair = await pairOf(space);
+    if (pair && (await prisma.space.count({ where: { teamId: space.teamId, parentId: pair.parentId, id: { not: pair.id }, name: { equals: n, mode: "insensitive" } } })))
+      return { error: `"${n}" already exists in ${pair.kind === "portal" ? "Outreach" : "Leadwell"}.` };
+    const portal = space.kind === "board" && !pair && space.parentId ? await spaceOf(space.parentId) : null;
+    const tab = portal ? await tabOf(portal.teamId, portal.slug) : null;
+    const tags = tab ? await prisma.fieldOption.findMany({ where: { field: { boardId: tab.id, kind: "multi", name: { equals: TAGS, mode: "insensitive" } } }, select: { id: true, name: true } }) : [];
+    const tag = tags.some((t) => sameName(t.name, n) && !sameName(space.name, n)) ? undefined : tags.find((t) => sameName(t.name, space.name));
+    const ids = [id, ...(pair ? [pair.id] : [])];
+    await withUndo(
+      [...ids.map((x) => ({ table: "Space", id: x })), ...(tag ? [{ table: "FieldOption", id: tag.id }] : [])],
+      () => prisma.$transaction([prisma.space.updateMany({ where: { id: { in: ids } }, data: { name: n } }), ...(tag ? [prisma.fieldOption.update({ where: { id: tag.id }, data: { name: n } })] : [])]),
+      { depth: 0, label: `Renamed "${space.name}" to "${n}"` },
+    );
     refreshTree();
     return {};
   } catch (err) {
@@ -302,6 +340,7 @@ export async function renameSpace(id: string, name: string): Promise<Done> {
 // Only an empty page goes: a section without portals, a portal without
 // boards, a board without leads (its stages and properties go with it). A
 // Leads tab also keeps the leads sent on from it, which its rows still show.
+// A market's other page goes with it when that's empty too (lib/leadMarkets).
 export async function deleteSpace(id: string, reason: string): Promise<Done> {
   const space = await spaceOf(id);
   if (!space) return { error: "That page no longer exists." };
@@ -316,17 +355,24 @@ export async function deleteSpace(id: string, reason: string): Promise<Done> {
     // leads in its bin would have nowhere to come back to
     if (space.kind === "board" && (await prisma.spaceTrash.count({ where: { spaceId: id, kind: "lead", restoredAt: null } })))
       return { error: `"${space.name}" has deleted leads in its bin. Put them back and move them, or keep the board.` };
-    const full = await prisma.space.findUniqueOrThrow({
-      where: { id },
+    const pair = await pairOf(space);
+    const holds = pair
+      ? await Promise.all([prisma.space.count({ where: { parentId: pair.id } }), prisma.lead.count({ where: { boardId: pair.id } }), prisma.spaceTrash.count({ where: { spaceId: pair.id, kind: "lead", restoredAt: null } })])
+      : [];
+    const going = [id, ...(pair && !holds.some(Boolean) ? [pair.id] : [])];
+    const full = await prisma.space.findMany({
+      where: { id: { in: going } },
       select: { id: true, kind: true, name: true, slug: true, parentId: true, sortOrder: true, stages: { select: { name: true, color: true, sortOrder: true } }, fields: { select: { name: true, kind: true, onCard: true, required: true, options: { select: { name: true, color: true } } } } },
     });
-    const bin = randomUUID();
+    const bins = full.map((page) => ({ page, bin: randomUUID() }));
     await withUndo(
-      [{ table: "Space", id }, { table: "SpaceTrash", id: bin }],
+      bins.flatMap(({ page, bin }) => [{ table: "Space", id: page.id }, { table: "SpaceTrash", id: bin }]),
       () =>
         prisma.$transaction(async (tx) => {
-          await trash(tx, who, { id: bin, teamId: space.teamId, spaceId: space.parentId, kind: space.kind, title: space.name, data: full, reason: r });
-          await tx.space.delete({ where: { id } });
+          for (const { page, bin } of bins) {
+            await trash(tx, who, { id: bin, teamId: space.teamId, spaceId: page.parentId, kind: page.kind, title: page.name, data: page, reason: r });
+            await tx.space.delete({ where: { id: page.id } });
+          }
         }),
       { depth: 9, label: `Deleted ${space.kind} "${space.name}"` },
     );
@@ -540,7 +586,7 @@ export async function deleteOption(id: string, reason: string): Promise<Done> {
 // (with the podcast's links, when given, on the board's links property, and
 // a Leads tab's people and notes: Abhishek, 3 Nov 2026), given to whoever
 // added it until someone hands it on
-export async function createLead(boardId: string, title: string, links: { label: string; url: string }[] = [], more: { contacts?: Contact[]; notes?: string; tags?: string[] } = {}): Promise<Done & { id?: string; same?: SameLead[] }> {
+export async function createLead(boardId: string, title: string, links: { label: string; url: string }[] = [], more: { contacts?: Contact[]; notes?: string; tags?: string[]; offer?: string } = {}): Promise<Done & { id?: string; same?: SameLead[] }> {
   const board = await spaceOf(boardId);
   if (!board || board.kind !== "board") return { error: "That board no longer exists." };
   const who = await whoFor(board.teamId);
@@ -554,7 +600,7 @@ export async function createLead(boardId: string, title: string, links: { label:
   const already = (same: SameLead[]) => ({ error: `This lead is already in Easeus HQ: ${sameLine(same[0])}.`, same });
   if (sales) {
     if (!reachable(more.contacts)) return { error: NEEDS_CONTACT };
-    const same = await sameChannel(channels);
+    const same = await sameChannel(channels, who);
     if (same.length) return already(same);
   }
   try {
@@ -564,7 +610,7 @@ export async function createLead(boardId: string, title: string, links: { label:
     const id = await withUndo((made: string) => [{ table: "Lead", id: made }], () => prisma.$transaction(async (tx) => {
       if (channels.length) {
         await takeTurns(tx);
-        const same = await sameChannel(channels);
+        const same = await sameChannel(channels, who);
         if (same.length) throw new AlreadyThere(same);
       }
       const values: Record<string, unknown> = {};
@@ -582,6 +628,11 @@ export async function createLead(boardId: string, title: string, links: { label:
         const clean = field ? cleanValue("multi", more.tags, field.options.map((o) => o.id)) : null;
         if (field && clean && "value" in clean && clean.value) values[field.id] = clean.value;
       }
+      // the outreach board it's for (lib/leadMarkets), one of its market's
+      if (more.offer) {
+        const offer = await offerTags(tx, boardId, (await portalOf(board.teamId, board.slug))?.children ?? [], String(more.offer), values);
+        if (offer) values[offer.fieldId] = offer.tags;
+      }
       const notes = String(more.notes ?? "").slice(0, 100_000);
       const tagged = await withTabTag(tx, board, values);
       const lead = await tx.lead.create({ data: { boardId, stageId, title: n, values: tagged as Prisma.InputJsonValue, notes, sortOrder: Date.now(), createdById: who.id, assignedToId: who.id, assignedByName: who.name, assignedAt: new Date() }, select: { id: true } });
@@ -597,19 +648,35 @@ export async function createLead(boardId: string, title: string, links: { label:
 
 // The leads already holding a new lead's YouTube channel or Instagram page, checked while its
 // links are typed (lib/leadDupes)
-export async function leadsWithChannel(boardId: string, links: { url: string }[], contacts: Contact[]): Promise<{ same: SameLead[] }> {
+export async function leadsWithChannel(boardId: string, links: { url: string }[], contacts: Contact[], viewerId?: string): Promise<{ same: SameLead[] }> {
   const board = await spaceOf(boardId);
   if (!board) return { same: [] };
   const who = await whoFor(board.teamId);
   if ("error" in who) return { same: [] };
   const channels = channelsIn(Array.isArray(links) ? links.slice(0, 50) : [], Array.isArray(contacts) ? contacts.slice(0, 50) : []);
-  return { same: await sameChannel(channels) };
+  return { same: await sameChannel(channels, await askerOf(who, viewerId)) };
+}
+
+// Leadwell's search: who already has what they typed (lib/leadDupes
+// registered). Level 1 needs none of it: every lead is on their list.
+export async function findRegistered(boardId: string, query: string, viewerId?: string): Promise<Done & { found?: SameLead[] }> {
+  const board = await spaceOf(boardId);
+  if (!board) return { error: "That board no longer exists. Refresh and try again." };
+  const who = await whoFor(board.teamId);
+  if ("error" in who) return who;
+  try {
+    const asker = await askerOf(who, viewerId);
+    if (isFounder(asker) || !(await isSales(board.teamId))) return { found: [] };
+    return { found: await registered(String(query ?? ""), asker) };
+  } catch (err) {
+    return failed(err, "That couldn't be checked. Try again.");
+  }
 }
 
 export async function renameLead(id: string, title: string): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const n = (title ?? "").trim().replace(/\s+/g, " ");
   if (!n) return { error: "Give the lead a name." };
@@ -627,8 +694,8 @@ export async function renameLead(id: string, title: string): Promise<Done> {
 // editing different properties never overwrite each other), and noted.
 export async function setLeadValue(id: string, fieldId: string, value: unknown): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   try {
     const field = await boardOfField(fieldId);
@@ -641,7 +708,7 @@ export async function setLeadValue(id: string, fieldId: string, value: unknown):
     if ((field.kind === "links" || field.kind === "contacts") && (await isSales(lead.board.teamId))) {
       const had = new Set(channelsOfValues(lead.values));
       const fresh = channelsOfValues({ ...(lead.values as Record<string, unknown>), [fieldId]: v }).filter((k) => !had.has(k));
-      const same = fresh.length ? await sameChannel(fresh, id) : [];
+      const same = fresh.length ? await sameChannel(fresh, who, id) : [];
       if (same.length) return { error: `That ${fresh.length === 1 ? linkKind(fresh[0]) : "YouTube channel or Instagram page"} is already on another lead: ${sameLine(same[0])}.` };
     }
     await withUndo(
@@ -670,8 +737,8 @@ export async function setLeadMark(id: string, change: MarkChange): Promise<Done>
   if (typeof contact !== "string" || !contact || contact.length > 64) return { error: "That person couldn't be found." };
   if (day !== null && (typeof day !== "string" || !day || day.length > 80)) return { error: "That day couldn't be found." };
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const name = contactName(lead.values, contact);
   const why = `${name ? `${name} replied` : "Replied"} on ${PLATFORM_NAME[platform]}`;
@@ -718,8 +785,8 @@ function contactName(values: unknown, id: string): string | null {
 // lead; null forgets it. Written alone, so picks on other days stay.
 export async function pickMessage(id: string, key: string, messageId: string | null): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   if (typeof key !== "string" || !key || key.length > 80) return { error: "That day couldn't be found." };
   try {
@@ -739,8 +806,8 @@ export async function pickMessage(id: string, key: string, messageId: string | n
 // sendsOn), kept in its picks; null goes back to whether they have the handle
 export async function setSendOn(id: string, platform: string, person: string | null, value: "on" | "off" | null): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   if (!["email", "instagram", "linkedin"].includes(platform) || (person != null && (typeof person !== "string" || !person || person.length > 60))) return { error: "That couldn't be found." };
   const key = `send:${platform}${person ? `@${person}` : ""}`;
@@ -765,8 +832,8 @@ export async function setSendOn(id: string, platform: string, person: string | n
 // null goes back to the tracker's. person: a contact's id, or "_" for the lead.
 export async function setSentFrom(id: string, person: string, email: string | null): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const key = String(person ?? "").slice(0, 64);
   if (!key) return { error: "That person is no longer on the lead." };
@@ -793,8 +860,8 @@ export async function setSentFrom(id: string, person: string, email: string | nu
 // alone, so approvals by others stay.
 export async function approveMessage(id: string, key: string, on: boolean): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   if (typeof key !== "string" || !key || key.length > 120) return { error: "That message couldn't be found." };
   const messageId = key.split(/[@#]/)[0];
@@ -819,8 +886,8 @@ export async function approveMessage(id: string, key: string, on: boolean): Prom
 // Which of a lead's openers its messages use (lead.openers: main, backups)
 export async function pickOpener(id: string, index: number): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   if (!Number.isInteger(index) || index < 0 || index > 20) return { error: "That opener couldn't be found." };
   try {
@@ -833,8 +900,8 @@ export async function pickOpener(id: string, index: number): Promise<Done> {
 
 export async function setLeadNotes(id: string, notes: string): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const text = String(notes ?? "").slice(0, 100_000);
   try {
@@ -850,10 +917,15 @@ export async function setLeadNotes(id: string, notes: string): Promise<Done> {
 // who last edited it.
 export async function assignLead(id: string, userId: string | null): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   if ((userId ?? null) === lead.assignedToId) return {};
+  // in Sales each lead is its person's own (lib/scope): Level 1 hands them out, and one always has someone
+  if (lead.board.team.slug === DEPT.sales) {
+    if (!who.founder) return { error: "Only Level 1 can give this lead to someone else." };
+    if (!userId) return { error: "This lead needs someone. Pick who it goes to." };
+  }
   try {
     let name = "";
     if (userId) {
@@ -889,8 +961,8 @@ export async function assignLead(id: string, userId: string | null): Promise<Don
 // step's own messages (28 Nov 2026).
 export async function moveLead(id: string, toStageId: string, sortOrder: number, reason?: string): Promise<Done & { needsReason?: boolean }> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   if (!Number.isFinite(sortOrder)) return { error: "That move couldn't be saved." };
   try {
@@ -951,8 +1023,8 @@ export async function moveLead(id: string, toStageId: string, sortOrder: number,
 // Within its own stage: no record, nothing to say
 export async function reorderLead(id: string, sortOrder: number): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   if (!Number.isFinite(sortOrder)) return { error: "That order couldn't be saved." };
   try {
@@ -966,8 +1038,8 @@ export async function reorderLead(id: string, sortOrder: number): Promise<Done> 
 // Into the bin, with its whole record and the reason
 export async function deleteLead(id: string, reason: string): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const r = cleanReason(reason);
   if (typeof r !== "string") return r;
@@ -995,16 +1067,53 @@ export async function deleteLead(id: string, reason: string): Promise<Done> {
 async function sheetLead(id: string) {
   const lead = await prisma.lead.findUnique({
     where: { id },
-    select: { id: true, title: true, boardId: true, stageId: true, values: true, notes: true, updatedAt: true, stage: { select: { name: true } }, board: { select: { teamId: true, name: true, parent: { select: { leadBank: true } }, stages: { select: { id: true, name: true } }, fields: { select: { id: true, kind: true } } } } },
+    select: { id: true, title: true, boardId: true, stageId: true, assignedToId: true, values: true, notes: true, updatedAt: true, stage: { select: { name: true } }, board: { select: { ...OWNED, name: true, slug: true, parent: { select: { leadBank: true } }, stages: { select: { id: true, name: true } }, fields: { select: { id: true, name: true, kind: true, options: { select: { id: true, name: true, color: true } } } } } } },
   });
   return lead?.board.parent?.leadBank ? lead : null;
+}
+
+// Which of its market's outreach boards a Leadwell lead is for (lib/leadMarkets)
+export async function setLeadOffer(id: string, boardId: string): Promise<Done & { tags?: string[] }> {
+  const lead = await sheetLead(id);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
+  if ("error" in who) return who;
+  try {
+    const boards = (await portalOf(lead.board.teamId, lead.board.slug))?.children ?? [];
+    const offer = await prisma.$transaction((tx) => offerTags(tx, lead.boardId, boards, boardId, (lead.values ?? {}) as Record<string, unknown>));
+    if (!offer) return { error: "That board no longer exists. Refresh and try again." };
+    return { ...(await setLeadValue(id, offer.fieldId, offer.tags)), tags: offer.tags };
+  } catch (err) {
+    return failed(err, "That couldn't be saved.");
+  }
+}
+
+// Approved (Abhishek, 1 Dec 2026): off Leadwell, to the first stage of the
+// outreach board it's for, or of the one chosen as it's approved. It stays
+// with whoever has it, so it's on their portal. By them, or Level 1.
+export async function approveLead(id: string, boardId?: string): Promise<Done> {
+  const lead = await sheetLead(id);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
+  if ("error" in who) return who;
+  if (lead.stage.name === DEAD_STAGE) return { error: "Restore this lead before approving it." };
+  try {
+    const boards = (await portalOf(lead.board.teamId, lead.board.slug))?.children ?? [];
+    if (!boards.length) return { error: `Add a board to ${lead.board.name} in Outreach first.` };
+    const field = lead.board.fields.find((f) => f.kind === "multi" && sameName(f.name, TAGS));
+    const tags = field ? (lead.values as Record<string, unknown> | null)?.[field.id] : null;
+    const to = boardId ? boards.find((b) => b.id === boardId) : offerFor(Array.isArray(tags) ? (tags as string[]) : [], offersOf(boards, field?.options ?? []));
+    return to ? moveLeadTo(id, to.id) : { error: boardId ? "That board no longer exists. Refresh and try again." : `Choose ${offerNames(boards)} first.` };
+  } catch (err) {
+    return failed(err, "That lead couldn't be approved. Try again.");
+  }
 }
 
 // Deleted, a lead goes to its tab's Dead leads; restored, back to the tab
 export async function setLeadDead(id: string, dead: boolean): Promise<Done> {
   const lead = await sheetLead(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const to = lead.board.stages.find((s) => s.name === (dead ? DEAD_STAGE : SHEET_STAGE));
   if (!to) return { error: "This tab can't hold dead leads. Refresh and try again." };
@@ -1030,8 +1139,8 @@ export async function setLeadDead(id: string, dead: boolean): Promise<Done> {
 // Deleted from Dead leads: gone for good, its record with it
 export async function deleteLeadForever(id: string): Promise<Done> {
   const lead = await sheetLead(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   if (lead.stage.name !== DEAD_STAGE) return { error: "Only a lead in Dead leads can be deleted for good." };
   try {
@@ -1050,26 +1159,32 @@ export async function deleteLeadForever(id: string): Promise<Done> {
 export async function moveLeadTo(id: string, toBoardId: string): Promise<Done> {
   const lead = await prisma.lead.findUnique({
     where: { id },
-    select: { id: true, title: true, boardId: true, values: true, notes: true, updatedAt: true, stage: { select: { name: true } }, board: { select: { teamId: true, name: true, parent: { select: { leadBank: true } }, fields: { select: { id: true, name: true, kind: true, options: { select: { id: true, name: true } } } } } } },
+    select: { id: true, title: true, boardId: true, assignedToId: true, values: true, notes: true, updatedAt: true, stage: { select: { name: true } }, board: { select: { ...OWNED, name: true, parent: { select: { slug: true, leadBank: true } }, fields: { select: { id: true, name: true, kind: true, options: { select: { id: true, name: true } } } } } } },
   });
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   try {
     const to = await prisma.space.findUnique({
       where: { id: toBoardId },
-      select: { id: true, teamId: true, kind: true, name: true, parent: { select: { leadBank: true } }, stages: { orderBy: { sortOrder: "asc" }, take: 1, select: { id: true, name: true } }, fields: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, kind: true, options: { select: { id: true, name: true } } } } },
+      select: { id: true, teamId: true, kind: true, name: true, slug: true, parent: { select: { slug: true, leadBank: true, children: { where: { kind: "board" }, select: { name: true } } } }, stages: { orderBy: { sortOrder: "asc" }, take: 1, select: { id: true, name: true } }, fields: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, kind: true, options: { select: { id: true, name: true } } } } },
     });
     // any other board of the department (a Podcast lead that belongs with Doctors)
     if (!to || to.kind !== "board" || to.teamId !== lead.board.teamId || to.id === lead.boardId) return { error: "That board no longer exists. Refresh and try again." };
     const first = to.stages[0];
     if (!first) return { error: `${to.name} has no stages yet.` };
-    const moved = movedValues({ fields: lead.board.fields, values: (lead.values ?? {}) as Record<string, unknown>, notes: lead.notes }, to.fields);
+    const had = (lead.values ?? {}) as Record<string, unknown>;
+    // off Leadwell, the board says which offer it's for; back on its own
+    // market's tab, its tag does (lib/leadMarkets)
+    const leaving = lead.board.parent?.leadBank && !to.parent?.leadBank;
+    const back = to.parent?.leadBank && !lead.board.parent?.leadBank && lead.board.parent?.slug === to.slug;
+    const moved = movedValues({ fields: lead.board.fields, values: leaving ? withoutOffers(lead.board.fields, had, to.parent?.children ?? []) : had, notes: lead.notes }, to.fields);
     const done = await withUndo(
       [{ table: "Lead", id }],
       () =>
         prisma.$transaction(async (tx) => {
-          const values = await withTabTag(tx, to, moved.values);
+          const offer = back ? await offerTags(tx, to.id, (await portalOf(lead.board.teamId, to.slug))?.children ?? [], lead.boardId, moved.values) : null;
+          const values = await withTabTag(tx, to, offer ? { ...moved.values, [offer.fieldId]: offer.tags } : moved.values);
           const { count } = await tx.lead.updateMany({
             where: { id, boardId: lead.boardId, updatedAt: lead.updatedAt },
             data: { boardId: to.id, stageId: first.id, values: values as Prisma.InputJsonValue, notes: moved.notes, sortOrder: Date.now(), stageSince: new Date(), ...edited(who) },
@@ -1096,13 +1211,15 @@ export async function moveLeadTo(id: string, toBoardId: string): Promise<Done> {
 export async function findLeadsWithAI(boardId: string, query: string): Promise<Done & { ids?: string[] }> {
   const q = query.trim().slice(0, 300);
   if (!q) return { ids: [] };
-  const board = await prisma.space.findUnique({
-    where: { id: boardId },
-    select: { teamId: true, kind: true, fields: { select: { id: true, kind: true, options: { select: { id: true, name: true } } } }, leads: { select: { id: true, title: true, values: true, vars: true, notes: true, stage: { select: { name: true } } } } },
-  });
-  if (!board || board.kind !== "board") return { error: "That board no longer exists. Refresh and try again." };
-  const who = await whoFor(board.teamId);
+  const space = await spaceOf(boardId);
+  if (!space || space.kind !== "board") return { error: "That board no longer exists. Refresh and try again." };
+  const who = await whoFor(space.teamId);
   if ("error" in who) return who;
+  // only the leads they see (lib/scope leadWhere)
+  const board = await prisma.space.findUniqueOrThrow({
+    where: { id: boardId },
+    select: { fields: { select: { id: true, kind: true, options: { select: { id: true, name: true } } } }, leads: { where: leadWhere(who), select: { id: true, title: true, values: true, vars: true, notes: true, stage: { select: { name: true } } } } },
+  });
   if (!board.leads.length) return { ids: [] };
   const lines = board.leads.map((l, i) => `${i + 1}. ${leadLine([...leadTerms({ title: l.title, values: (l.values ?? {}) as Record<string, unknown>, vars: (l.vars ?? {}) as Record<string, unknown>, notes: (l.notes ?? "").slice(0, 120) }, board.fields), l.stage.name])}`);
   try {
@@ -1217,8 +1334,8 @@ export async function deleteMessage(id: string, reason: string): Promise<Done> {
 // One of a lead's message details ("Guest"), used by every message it sends
 export async function setLeadVar(id: string, name: string, value: string): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const key = String(name ?? "").trim().slice(0, 60);
   if (!key) return { error: "That detail has no name." };
@@ -1242,8 +1359,8 @@ export async function setLeadVar(id: string, name: string, value: string): Promi
 // to reach out again once parked. A new day is reminded of afresh.
 export async function setLeadAfter(id: string, key: string, value: string): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const v = String(value ?? "").trim();
   const ok =
@@ -1276,8 +1393,8 @@ export async function setLeadAfter(id: string, key: string, value: string): Prom
 // template changing later leaves a copy as it is.
 export async function setLeadDraft(id: string, messageId: string, draft: { subject: string; body: string } | null, keep: string[] = []): Promise<Done> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const key = String(messageId ?? "");
   if (!key) return { error: "That message no longer exists." };
@@ -1310,8 +1427,8 @@ export async function setLeadDraft(id: string, messageId: string, draft: { subje
 // A lead's write-up and its record, newest first, for its page
 export async function getLeadDetails(id: string): Promise<Done & { notes?: string; events?: LeadEventData[]; sent?: SentData[]; prepared?: Prepared }> {
   const lead = await leadWithBoard(id);
-  if (!lead) return { error: "That lead no longer exists." };
-  const who = await whoFor(lead.board.teamId);
+  if (!lead) return { error: NO_LEAD };
+  const who = await whoForLead(lead);
   if ("error" in who) return who;
   const [full, events, sent] = await Promise.all([
     prisma.lead.findUnique({ where: { id }, select: { notes: true, drafts: true, openers: true } }),

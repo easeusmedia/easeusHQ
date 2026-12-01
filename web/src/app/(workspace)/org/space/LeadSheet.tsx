@@ -26,7 +26,7 @@ const PIN_RIGHT = `${SOLID} sticky right-0 z-10 shadow-[-1px_0_0_var(--border)]`
 // Each column's width, in px, until it's dragged; dragged, kept for that tab
 // in this browser (Abhishek, 3 Nov 2026). New keys for the 20 Nov layout, so
 // widths and orders kept for the old columns don't carry over.
-const WIDTH: Record<string, number> = { name: 300, contact: 220, reach: 250, links: 190, notes: 280, by: 170, actions: 96 };
+const WIDTH: Record<string, number> = { name: 300, contact: 220, reach: 250, links: 190, notes: 280, by: 170, actions: 124 };
 const MIN = 80;
 const MAX = 640;
 const clamp = (n: number) => Math.min(MAX, Math.max(MIN, Math.round(n)));
@@ -124,7 +124,7 @@ const ROUND = "grid size-7 shrink-0 place-items-center rounded-full bg-white/[0.
 // lead pinned on the left with when it was added; its first person and
 // their designation; their email and phone; every page as a small round
 // mark; its notes; who added it. Newest first, ten leads at a time. Dead
-// leads don't open; each has `actions` pinned on the right (Restore,
+// leads don't open. Each has `actions` pinned on the right (Approve; Restore,
 // Delete). Every column resizes from its heading's edge and moves by its
 // heading, kept per tab (`tab`) in this browser.
 // tagsField: the tab's Tags, for each lead's under its name
@@ -357,7 +357,7 @@ export function LeadSheet({
                   {c.label}
                 </Head>
               ))}
-              {actions && <th className={`${HEAD} ${PIN_RIGHT}`} aria-label="Restore or delete" />}
+              {actions && <th className={`${HEAD} ${PIN_RIGHT}`} aria-label="Actions" />}
             </tr>
           </thead>
           <tbody>
@@ -402,7 +402,10 @@ export function LeadSheet({
                 ))}
                 {actions && (
                   <td className={`${CELL} ${PIN_RIGHT}`}>
-                    <div className="flex items-center justify-end gap-1.5">{actions(lead)}</div>
+                    {/* its own buttons, never the row's click */}
+                    <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-end gap-1.5">
+                      {actions(lead)}
+                    </div>
                   </td>
                 )}
               </tr>

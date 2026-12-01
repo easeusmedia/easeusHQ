@@ -2,7 +2,7 @@ import { randomBytes } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { folder, parentFolderId, resumableUploadUrl } from "./drive";
-import { LEADS } from "./mailReport";
+import { leadsOf, type By } from "./mailReport";
 
 // Tracked PDFs (Mailsuite's PDF analytics, rebuilt). A PDF is kept in Google
 // Drive ("Tracked PDFs" in the app's folder) and sent as a link to its
@@ -52,9 +52,9 @@ export async function markDownloaded(viewId: string) {
 
 export type DocRow = { id: string; name: string; pages: number; createdAt: string; sends: number; viewedSends: number; views: number; seconds: number; downloads: number; lastAt: string | null };
 
-export async function docs(alias: string | null): Promise<DocRow[]> {
+export async function docs({ alias, owner }: By): Promise<DocRow[]> {
   // sent to leads only (lib/mailReport.ts), and one alias or all
-  const byAlias = Prisma.sql`and t."to" in ${LEADS} ${alias ? Prisma.sql`and t."from" = ${alias}` : Prisma.empty}`;
+  const byAlias = Prisma.sql`and t."to" in ${leadsOf(owner)} ${alias ? Prisma.sql`and t."from" = ${alias}` : Prisma.empty}`;
   const rows = await prisma.$queryRaw<(Omit<DocRow, "createdAt" | "lastAt"> & { createdAt: Date; lastAt: Date | null })[]>`
     select d.id, d.name, d.pages, d."createdAt",
       (select count(*) from "TrackedMail" t where d.id = any(t.docs) ${byAlias})::int sends,
@@ -68,16 +68,16 @@ export async function docs(alias: string | null): Promise<DocRow[]> {
 }
 
 // One PDF: seconds on each page over every reading, and each reading
-export async function docDetail(id: string) {
+export async function docDetail(id: string, { owner }: By) {
   const [doc, pages, views] = await Promise.all([
     prisma.trackedDoc.findUnique({ where: { id }, select: { id: true, name: true, pages: true, createdAt: true } }),
     prisma.$queryRaw<{ page: number; seconds: number }[]>`
       select p.key::int page, sum(p.value::int)::int seconds from "DocView" v, jsonb_each_text(v.pages) p
-      where v."docId" = ${id} and not v.self and v."mailId" in (select t.id from "TrackedMail" t where t."to" in ${LEADS}) group by 1 order by 1`,
+      where v."docId" = ${id} and not v.self and v."mailId" in (select t.id from "TrackedMail" t where t."to" in ${leadsOf(owner)}) group by 1 order by 1`,
     prisma.$queryRaw<{ id: string; to: string | null; startedAt: Date; seconds: number; visited: number; downloaded: boolean }[]>`
       select v.id, t."to", v."startedAt", v.seconds, (select count(*) from jsonb_each_text(v.pages) p where p.value::int >= 2)::int visited, v.downloaded
       from "DocView" v left join "TrackedMail" t on t.id = v."mailId"
-      where v."docId" = ${id} and not v.self and t."to" in ${LEADS} order by v."startedAt" desc limit 100`,
+      where v."docId" = ${id} and not v.self and t."to" in ${leadsOf(owner)} order by v."startedAt" desc limit 100`,
   ]);
   if (!doc) return null;
   return { ...doc, createdAt: doc.createdAt.toISOString(), pageSeconds: pages, views: views.map((v) => ({ ...v, startedAt: v.startedAt.toISOString() })) };

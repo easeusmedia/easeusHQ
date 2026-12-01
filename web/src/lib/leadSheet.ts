@@ -21,6 +21,35 @@ export function tabTag(tabName: string): string | null {
   return null;
 }
 export const DEAD_STAGE = "Dead";
+export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// A market's outreach boards (Core and Amplifier for Podcast), one of which
+// each of its Leadwell leads is for (lib/leadMarkets; Abhishek, 1 Dec 2026).
+// The lead keeps it as its tag of the board's name (tag: null until a lead
+// has needed it).
+export type Offer = { id: string; name: string; color: string; tag: string | null };
+export const offersOf = (boards: { id: string; name: string }[], tags: { id: string; name: string; color: string }[]): Offer[] =>
+  boards.map((b) => {
+    const tag = tags.find((t) => sameName(t.name, b.name));
+    return { id: b.id, name: b.name, color: tag?.color ?? TAB_TAG_COLOR[b.name] ?? "blue", tag: tag?.id ?? null };
+  });
+// Where a lead goes once approved: the board it's for, or the market's only
+// one. null: still to be chosen (none, or more than one).
+export function offerFor(tags: string[], offers: Offer[]): Offer | null {
+  const mine = offers.length === 1 ? offers : offers.filter((o) => o.tag && tags.includes(o.tag));
+  return mine.length === 1 ? mine[0] : null;
+}
+// "Core or Amplifier"
+export const offerNames = (offers: { name: string }[]) => offers.map((o) => o.name).join(", ").replace(/, ([^,]*)$/, " or $1");
+// A lead leaving Leadwell for one of the market's boards: where it went says
+// which, so those tags aren't carried along (or written into its notes)
+export function withoutOffers(fields: { id: string; name: string; kind: string; options?: { id: string; name: string }[] }[], values: Record<string, unknown>, boards: { name: string }[]): Record<string, unknown> {
+  const field = fields.find((f) => f.kind === "multi" && sameName(f.name, TAGS));
+  const had = field && values[field.id];
+  if (!field || !Array.isArray(had)) return values;
+  const offers = new Set(field.options?.filter((o) => boards.some((b) => sameName(b.name, o.name))).map((o) => o.id));
+  return { ...values, [field.id]: had.filter((t) => !offers.has(t)) };
+}
 
 // A Leads tab's own make-up: its two stages and the two properties its
 // spreadsheet fills, the people and the links
@@ -37,10 +66,9 @@ export async function makeSheet(tx: Prisma.TransactionClient, boardId: string) {
       { boardId, name: "Links", kind: "links", sortOrder: 2 },
     ],
   });
-  // its Tags, Core and Amplifier ready to pick (more are typed in)
-  await tx.boardField.create({
-    data: { boardId, name: TAGS, kind: "multi", sortOrder: 3, options: { create: Object.entries(TAB_TAG_COLOR).map(([name, color], i) => ({ name, color, sortOrder: i + 1 })) } },
-  });
+  // its Tags: one for each of its market's boards, made as they're needed
+  // (lib/leadMarkets), and any the team types
+  await tx.boardField.create({ data: { boardId, name: TAGS, kind: "multi", sortOrder: 3 } });
 }
 
 // a link with an @ in it (a map's "/@19.07,72.87") isn't an address
@@ -163,6 +191,8 @@ export type SheetData = {
   linksField: string | null;
   // the tab's Tags property, with its tags
   tagsField: FieldData | null;
+  // the market's outreach boards, one of which each lead is for
+  offers: Offer[];
   leads: SheetLead[];
 };
 

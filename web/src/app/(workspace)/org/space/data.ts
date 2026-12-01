@@ -1,9 +1,16 @@
+import { cache } from "react";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { DEAD_STAGE, TAGS, type OutreachBoard, type SheetData, type SheetLead } from "@/lib/leadSheet";
-import { dayOf, emailStarts, isDead, leadEmails, outreachStart, phaseKey, reachedByDay, reachOutDays, type Approval, type BoardData, type Contact, type FieldKind, type Mark, type Person, type Platform, type SpaceCard, type SpaceKind, readMarks, NO_CONTACT } from "@/lib/space";
+import { DEVELOPER } from "@/lib/scope";
+import { portalOf } from "@/lib/leadMarkets";
+import { DEAD_STAGE, offersOf, SHEET_STAGE, TAGS, type OutreachBoard, type SheetData, type SheetLead } from "@/lib/leadSheet";
+import { dayOf, emailStarts, isDead, leadEmails, outreachStart, phaseKey, reachedByDay, reachOutDays, type Approval, type BoardData, type Contact, type FieldKind, type Mark, type Person, type Platform, type SpaceCard, type SpaceKind, readMarks, NO_CONTACT, uniqueSlug } from "@/lib/space";
 
 // Reading a department's pages for the server components that show them
-// (org/[slug] and org/[slug]/[...path]). Access is checked by the pages.
+// (org/[slug] and org/[slug]/[...path]). Access is checked by the pages, and
+// whose leads are read is always theirs to say (Whose: lib/scope leadWhere,
+// or one person's, on their portal).
+type Whose = Prisma.LeadWhereInput;
 
 export type SpaceNode = { id: string; teamId: string; parentId: string | null; kind: SpaceKind; name: string; slug: string; leadBank: boolean };
 
@@ -26,11 +33,12 @@ export async function resolvePath(teamId: string, path: string[]): Promise<Space
 }
 
 // A page's sections or portals as cards, with what each holds
-export async function childCards(teamId: string, parentId: string | null, base: string): Promise<SpaceCard[]> {
+export async function childCards(teamId: string, parentId: string | null, base: string, whose: Whose): Promise<SpaceCard[]> {
+  const leads = { select: { leads: { where: whose } } };
   const rows = await prisma.space.findMany({
     where: { teamId, parentId, kind: { in: ["section", "portal"] } },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    select: { id: true, kind: true, name: true, slug: true, _count: { select: { children: true } }, children: { select: { _count: { select: { leads: true } }, children: { select: { _count: { select: { leads: true } } } } } } },
+    select: { id: true, kind: true, name: true, slug: true, _count: { select: { children: true } }, children: { select: { _count: leads, children: { select: { _count: leads } } } } },
   });
   return rows.map((r) => ({
     id: r.id,
@@ -46,8 +54,8 @@ export async function childCards(teamId: string, parentId: string | null, base: 
 
 // A portal's boards, for its tabs
 // How many leads each Leads tab has collected, the dead ones apart (Abhishek, 20 Nov 2026)
-export async function sheetCounts(boardIds: string[]): Promise<Record<string, number>> {
-  const rows = await prisma.lead.groupBy({ by: ["boardId"], where: { boardId: { in: boardIds }, stage: { name: { not: DEAD_STAGE } } }, _count: { _all: true } });
+export async function sheetCounts(boardIds: string[], whose: Whose): Promise<Record<string, number>> {
+  const rows = await prisma.lead.groupBy({ by: ["boardId"], where: { AND: [whose, { boardId: { in: boardIds }, stage: { name: { not: DEAD_STAGE } } }] }, _count: { _all: true } });
   return Object.fromEntries(rows.map((r) => [r.boardId, r._count._all]));
 }
 
@@ -57,7 +65,7 @@ export async function boardsOf(portalId: string) {
 
 // Everything a board shows: its stages, properties (with their tags) and
 // leads. The write-up and record load when a lead is opened.
-export async function loadBoard(boardId: string): Promise<BoardData | null> {
+export async function loadBoard(boardId: string, whose: Whose): Promise<BoardData | null> {
   const board = await prisma.space.findFirst({
     where: { id: boardId, kind: "board" },
     select: {
@@ -70,6 +78,7 @@ export async function loadBoard(boardId: string): Promise<BoardData | null> {
       },
       fields: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, kind: true, onCard: true, pins: true, required: true, options: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, color: true } } } },
       leads: {
+        where: whose,
         orderBy: { sortOrder: "asc" },
         select: {
           id: true,
@@ -227,6 +236,81 @@ export async function peopleOf(teamId: string): Promise<Person[]> {
   });
 }
 
+// Whose outreach Level 1 goes through (Abhishek, 1 Dec 2026): each of
+// Sales' own people, by name, with every market under them. Leads with
+// nobody in Sales (Level 1's own, nobody's, someone's who has left) are kept
+// together for Level 1 to give out, while there are any. The slug is its
+// step in the address (…/outreach/<person>/podcast); id null: To assign.
+export type Owner = { id: string | null; name: string; slug: string };
+export const ownersOf = cache(async (teamId: string): Promise<Owner[]> => {
+  const [people, held] = await Promise.all([
+    prisma.user.findMany({
+      where: { employment: { not: "former" }, role: { not: "admin" }, email: { not: DEVELOPER }, departments: { some: { id: teamId } } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.lead.groupBy({ by: ["assignedToId"], where: { board: { teamId, parent: { leadBank: false } } } }),
+  ]);
+  const owners = people.reduce<Owner[]>((out, p) => [...out, { ...p, slug: uniqueSlug(p.name, out.map((o) => o.slug)) }], []);
+  return held.some((h) => !people.some((p) => p.id === h.assignedToId)) ? [...owners, { id: null, name: "To assign", slug: uniqueSlug("To assign", owners.map((o) => o.slug)) }] : owners;
+});
+// whose a lead is, by who it's assigned to
+export const ownerOf = (owners: Owner[], assignedToId: string | null | undefined): Owner | undefined => owners.find((o) => o.id && o.id === assignedToId) ?? owners.find((o) => !o.id);
+// and one of theirs' leads
+export function ownedBy(owner: Owner, owners: Owner[]): Whose {
+  return owner.id ? { assignedToId: owner.id } : { OR: [{ assignedToId: null }, { assignedToId: { notIn: owners.flatMap((o) => o.id ?? []) } }] };
+}
+
+// Sales' markets under a section (Outreach): each portal as a card listing
+// its boards, with how many of these leads are on each. `to`: one set of
+// cards for each owner, under their own address; none: the viewer's own.
+export async function marketCards(teamId: string, parentId: string, base: string, whose: Whose, to?: { owners: Owner[]; all: Owner[] }): Promise<{ owner: Owner | null; cards: SpaceCard[] }[]> {
+  const [portals, counts] = await Promise.all([
+    prisma.space.findMany({
+      where: { teamId, parentId, kind: "portal", leadBank: false },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: { id: true, name: true, slug: true, children: { where: { kind: "board" }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, slug: true } } },
+    }),
+    prisma.lead.groupBy({ by: ["boardId", "assignedToId"], where: { AND: [whose, { board: { teamId, parent: { parentId } } }] }, _count: { _all: true } }),
+  ]);
+  return (to?.owners ?? [null]).map((owner) => {
+    const mine = to ? counts.filter((c) => ownerOf(to.all, c.assignedToId) === owner) : counts;
+    const cards = portals.map((p): SpaceCard => {
+      const href = `${base}/${owner ? `${owner.slug}/` : ""}${p.slug}`;
+      const boards = p.children.map((b) => ({ id: b.id, name: b.name, href: `${href}?board=${b.slug}`, leads: mine.reduce((n, c) => n + (c.boardId === b.id ? c._count._all : 0), 0) }));
+      return { id: p.id, kind: "portal", name: p.name, slug: p.slug, href, children: boards.length, leads: boards.reduce((n, b) => n + b.leads, 0), boards };
+    });
+    // every market for each of Sales' people; to give out, only those with some
+    return { owner, cards: owner && !owner.id ? cards.filter((c) => c.leads) : cards };
+  });
+}
+
+// The leads put in Leadwell: the ones still there (Dead leads too) and the
+// ones since moved on to outreach, which were made there or left from there
+// (its record says so)
+const uploadedTo = (teamId: string): Whose => ({
+  board: { teamId },
+  OR: [
+    { board: { parent: { leadBank: true } } },
+    { events: { some: { OR: [{ kind: "created", toStage: SHEET_STAGE }, { kind: "moved", summary: { startsWith: "Moved from Leads ›" } }] } } },
+  ],
+});
+// the ones moved on from a Leadwell tab to its own outreach portal (Podcast
+// to Podcast), so Level 1's counts there are of everything uploaded
+export type MovedOn = { by: { id: string; name: string }; at: string };
+export async function movedOn(teamId: string, tab: string): Promise<MovedOn[]> {
+  const rows = await prisma.lead.findMany({ where: { AND: [uploadedTo(teamId), { board: { parent: { leadBank: false, slug: tab } } }] }, select: { createdAt: true, createdBy: { select: { id: true, name: true } } } });
+  return rows.map((r) => ({ by: r.createdBy, at: r.createdAt.toISOString() }));
+}
+// How many each person has uploaded, in all and in the last 24 hours
+export async function uploadsBy(teamId: string): Promise<Map<string, { all: number; day: number }>> {
+  const uploaded = uploadedTo(teamId);
+  const by = (where: Whose) => prisma.lead.groupBy({ by: ["createdById"], where, _count: { _all: true } });
+  const [all, day] = await Promise.all([by(uploaded), by({ AND: [uploaded, { createdAt: { gte: new Date(Date.now() - 86_400_000) } }] })]);
+  const recent = new Map(day.map((r) => [r.createdById, r._count._all]));
+  return new Map(all.map((r) => [r.createdById, { all: r._count._all, day: recent.get(r.createdById) ?? 0 }]));
+}
+
 // For the sidebar: each department's sections, and each section's portals
 export async function spaceTree(teamIds: string[]) {
   if (!teamIds.length) return [];
@@ -251,11 +335,12 @@ export async function templatesOf(teamId: string, kind: SpaceKind) {
 
 // A Leads tab as its spreadsheet (Sales > Leads, 3 Nov 2026): the leads still
 // on it, newest first.
-export async function loadSheet(boardId: string): Promise<SheetData | null> {
+export async function loadSheet(boardId: string, whose: Whose): Promise<SheetData | null> {
   const board = await prisma.space.findFirst({
     where: { id: boardId, kind: "board", parent: { leadBank: true } },
     select: {
       id: true,
+      teamId: true,
       name: true,
       slug: true,
       fields: {
@@ -266,9 +351,9 @@ export async function loadSheet(boardId: string): Promise<SheetData | null> {
     },
   });
   if (!board) return null;
-  const [leads, pictures] = await Promise.all([
+  const [leads, portal, pictures] = await Promise.all([
     prisma.lead.findMany({
-      where: { boardId },
+      where: { AND: [whose, { boardId }] },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -282,6 +367,8 @@ export async function loadSheet(boardId: string): Promise<SheetData | null> {
         stage: { select: { name: true } },
       },
     }),
+    // its market's outreach boards, one of which each lead is for (lib/leadMarkets)
+    portalOf(board.teamId, board.slug),
     // each lead's picture alone, never the rest of its channel (YouTube's is a
     // link; an Instagram one is kept small): lib/leadChannel fillLeadPictures
     prisma.$queryRaw<{ id: string; pic: string | null }[]>`SELECT id, coalesce(channel->'avatars'->>'youtube', channel->'avatars'->>'instagram', channel->>'avatar') AS pic FROM "Lead" WHERE "boardId" = ${boardId} AND channel IS NOT NULL`,
@@ -314,6 +401,7 @@ export async function loadSheet(boardId: string): Promise<SheetData | null> {
     contactsField: board.fields.find((f) => f.kind === "contacts")?.id ?? null,
     linksField: board.fields.find((f) => f.kind === "links")?.id ?? null,
     tagsField: tagsField ? { ...tagsField, kind: "multi" } : null,
+    offers: offersOf(portal?.children ?? [], tagsField?.options ?? []),
     leads: rows,
   };
 }

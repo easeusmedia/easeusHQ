@@ -1,7 +1,7 @@
 import { MailOpen, Percent, Reply, Send, Target } from "lucide-react";
 import { PrefetchLink as Link } from "@/app/(workspace)/PrefetchLink";
 import { dayOf } from "@/lib/editorKpi";
-import { salesSummary } from "@/lib/mailReport";
+import { salesSummary, type By } from "@/lib/mailReport";
 import { StatTile } from "../StatTile";
 
 const RANGES = [
@@ -19,9 +19,10 @@ const pct = (part: number, of: number) => (of ? `${Math.round((part / of) * 100)
 // of the emails the tracker saw (lib/mailReport.ts); overall and per alias.
 // At the top of the Email dashboard's Home (Abhishek, 3 Nov 2026: Email is its
 // own dashboard, not part of the Sales page).
-export async function MailSection({ base, range }: { base: string; range?: string }) {
+// by: whose leads (lib/mailReport By)
+export async function MailSection({ base, range, by }: { base: string; range?: string; by: By }) {
   const key = RANGES.some((r) => r.key === range) ? range! : "7";
-  const s = await salesSummary(sinceFor(key));
+  const s = await salesSummary(sinceFor(key), by);
   const trackedNote = (n: number) => <p className="text-xs text-muted">{s.inboxOn ? `${n} of ${s.sent} emails tracked` : `${n} tracked`}</p>;
 
   return (

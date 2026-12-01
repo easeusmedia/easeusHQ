@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { leadWhere } from "@/lib/scope";
 import { LIVE_TASK, LIVE_WORK_TASK, type TaskStatus } from "@/lib/workflow";
 import { dayOf } from "@/lib/editorKpi";
 import type { MapDepartment } from "./OrgMap";
@@ -9,7 +10,8 @@ const RANK: Partial<Record<TaskStatus, number>> = { editing: 0, revision_request
 
 // Each department's work and people for the Organization page: its open and
 // late work, its leads, and each person with what they're on
-export async function orgData(departments: { id: string; slug: string; name: string }[]) {
+// (leads only those the viewer sees: lib/scope leadWhere)
+export async function orgData(departments: { id: string; slug: string; name: string }[], viewer: { id: string; role: string; email: string }) {
   // the start of today in IST: anything due before it and not done is late
   const today = new Date(`${dayOf(new Date())}T00:00:00+05:30`);
   const ids = departments.map((d) => d.id);
@@ -17,7 +19,7 @@ export async function orgData(departments: { id: string; slug: string; name: str
     prisma.user.findMany({ where: { employment: { not: "former" } }, select: { id: true, name: true, teamId: true, departments: { select: { id: true } } }, orderBy: { name: "asc" } }),
     prisma.task.findMany({ where: { AND: [LIVE_TASK, { teamId: { in: ids } }] }, select: { teamId: true, title: true, status: true, dueDate: true, handedOffAt: true, assignedToId: true } }),
     prisma.workTask.findMany({ where: { AND: [LIVE_WORK_TASK, { teamId: { in: ids } }] }, select: { teamId: true, title: true, dueDate: true, assignedToId: true, createdById: true } }),
-    prisma.lead.findMany({ where: { board: { teamId: { in: ids } } }, select: { assignedToId: true, board: { select: { teamId: true } } } }),
+    prisma.lead.findMany({ where: { AND: [leadWhere(viewer), { board: { teamId: { in: ids } } }] }, select: { assignedToId: true, board: { select: { teamId: true } } } }),
   ]);
   const work = [
     ...tasks.map((t) => ({ teamId: t.teamId, who: t.assignedToId, title: t.title, status: t.status as TaskStatus | null, rank: RANK[t.status] ?? 4, due: t.dueDate, late: !!t.dueDate && !t.handedOffAt && t.dueDate < today })),

@@ -4,7 +4,7 @@ import Image from "next/image";
 import { PrefetchLink } from "./PrefetchLink";
 import { usePathname } from "next/navigation";
 import { createElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Clapperboard, CloudFog, Eye, House, BriefcaseBusiness, ListChecks, Menu, UsersRound, Building2, PanelLeft, LogOut, Plug, ChartColumn, FileSignature, ChevronDown, ChevronUp, Wallet, Gauge, Layers, LayoutGrid, Magnet, Mail, Mic, Send, Stethoscope, TrendingUp, UserCog, type LucideIcon } from "lucide-react";
+import { Clapperboard, CloudFog, Eye, House, BriefcaseBusiness, ListChecks, Menu, UsersRound, Building2, PanelLeft, LogOut, Plug, ChartColumn, FileSignature, ChevronDown, ChevronUp, Wallet, Gauge, Layers, LayoutGrid, Magnet, Mail, Mic, Send, Stethoscope, TrendingUp, UserCog, UserPlus, type LucideIcon } from "lucide-react";
 import { AccountDialog } from "./AccountDialog";
 import { Avatar } from "./TaskCard";
 import { viewAs } from "./viewAs";
@@ -20,7 +20,8 @@ import type { Side } from "@/lib/scope";
 // logo: the logo's own address (see clientLogoSrc), not the image itself
 export type SidebarClient = { id: string; slug: string; name: string; logo: string | null };
 // a department's section, or a section's portal, with its own address
-export type SidebarSpace = { id: string; slug: string; name: string; href: string; children?: SidebarSpace[] };
+// (person: someone's own portal, with their photo rather than an icon)
+export type SidebarSpace = { id: string; slug: string; name: string; href: string; person?: boolean; children?: SidebarSpace[] };
 // a row in a tree: a client, a department, or a page nested under one
 type TreeItem = { id: string; slug: string; name: string; logo?: string | null; href?: string; children?: TreeItem[]; icon?: LucideIcon };
 
@@ -50,8 +51,11 @@ const PORTAL_MARKS: [RegExp, LucideIcon][] = [
   [/lead/i, Magnet],
   [/podcast/i, Mic],
   [/doctor/i, Stethoscope],
+  [/^to assign$/i, UserPlus],
 ];
 const portalMark = (name: string, other: LucideIcon = LayoutGrid): LucideIcon => PORTAL_MARKS.find(([key]) => key.test(name))?.[1] ?? other;
+// a Sales page's row: its own mark, or the person's photo, and the ones under it
+const salesItem = (s: SidebarSpace): TreeItem => ({ id: s.id, slug: s.slug, name: s.name, href: s.href, icon: s.person ? undefined : portalMark(s.name), children: s.children?.map(salesItem) });
 const SALES_HOME = "/org/sales";
 
 // the rows' own shape; `selected` (globals.css) is the dark gradient pill.
@@ -172,7 +176,7 @@ function ClientTree({
               }`}
             >
               {Icon || c.icon ? (
-                <span className="flex size-[18px] shrink-0 items-center justify-center">{createElement(Icon ?? c.icon!, { size: 15 })}</span>
+                <span className="flex size-[18px] shrink-0 items-center justify-center">{createElement(c.icon ?? Icon!, { size: 15 })}</span>
               ) : (
                 <ClientFace client={c} size={18} />
               )}
@@ -360,13 +364,14 @@ export function Sidebar({
   const trees: Record<string, { items: TreeItem[]; current: string | null; open: boolean; setOpen: (f: (v: boolean) => boolean) => void; all: string; AllIcon: typeof Building2 }> = {
     "/clients": { items: clients, current: currentClient, open: clientsOpen, setOpen: setClientsOpen, all: "All clients", AllIcon: Building2 },
   };
-  // a Sales page holding portals (Outreach: Podcast, Doctors) unfolds them
+  // a Sales page holding portals (Outreach: Podcast, Doctors; for Level
+  // 1 under each person) unfolds them
   // the same way, by itself while you're inside it
   for (const p of salesPortals.filter((x) => x.children?.length)) {
     const inside = pathname === p.href || pathname.startsWith(`${p.href}/`);
     trees[p.href] = {
-      items: p.children!.map((c) => ({ id: c.id, slug: c.slug, name: c.name, href: c.href, icon: portalMark(c.name) })),
-      current: pathname.startsWith(`${p.href}/`) ? pathname.slice(p.href.length + 1).split("/")[0] : null,
+      items: p.children!.map(salesItem),
+      current: p.children!.find((c) => pathname === c.href || pathname.startsWith(`${c.href}/`))?.slug ?? null,
       open: unfolded[p.href] ?? inside,
       setOpen: (f) => setUnfolded((u) => ({ ...u, [p.href]: f(u[p.href] ?? inside) })),
       all: p.name,

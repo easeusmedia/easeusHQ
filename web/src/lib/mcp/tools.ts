@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { DEPT, DEVELOPER, isFounder, setsUp, worksDepartment, type Viewer } from "@/lib/scope";
+import { DEPT, DEVELOPER, isFounder, leadWhere, seesLead, setsUp, worksDepartment, type Viewer } from "@/lib/scope";
 import { cleanValue, dayOf, isDead, isFieldKind, NEEDS_CONTACT, outreachStart, personOpeners, reachable, type Contact, type FieldKind, type LinkValue, type Opener } from "@/lib/space";
 import { AlreadyThere, channelsOfValues, linkKind, sameChannel, sameLine, takeTurns, type SameLead } from "@/lib/leadDupes";
 import {
@@ -55,6 +55,7 @@ export const INFO: ServerInfo = {
     "Values go by field name (or id). Tags by name. People as { name, role, email, linkedin, instagram, facebook, youtube, x, website, phone }, or any of their links and handles in links (each filed by what it is). role is their designation (CEO, Founder, Host...). A lead's opener emails as [{ label, drafts: { <message id or name>: { subject, body } } }], the main opener first, backups after.",
     "update_templates changes a board's message templates (the wording every lead starts from) or adds one; update_board renames the board, its stages, fields and tags, adds stages or puts them in order. update_templates is for Level 1 and Sales' and Admin & Technical's Level 2; update_board for whoever sets the boards up in the app (Level 1, Admin & Technical's Level 2).",
     "Only Level 1 can delete (delete): a lead, a message template, a stage, a tag or an empty board. It goes to the board's bin with the reason given, and can be put back from the app.",
+    "Each person's leads are their own, on every board: Level 1 sees everyone's, anyone else only theirs (counts too), and a lead they add is theirs. Only Level 1 gives one to someone else. A lead database and the outreach portal of the same name are one market (Podcast, Doctors): a lead's tag named after one of that portal's boards (Core, Amplifier) is the board it goes to, at its first stage, once the team approves it in the app. A duplicate that's someone else's is reported only as already registered to someone else.",
     "A lead is never moved or deleted unless asked.",
   ].join("\n"),
 };
@@ -443,9 +444,9 @@ const brief = (board: Board, l: LeadRow) => {
 async function leadOf(acting: Acting, origin: string, id: string) {
   const row = await prisma.lead.findUnique({
     where: { id },
-    select: { ...LEAD_SELECT, boardId: true },
+    select: { ...LEAD_SELECT, boardId: true, assignedToId: true, board: { select: { team: { select: { slug: true } } } } },
   });
-  if (!row) throw new ToolError("That lead doesn't exist (or was deleted). Check its id with find_leads.");
+  if (!row || !seesLead(acting, row)) throw new ToolError("That lead doesn't exist (or was deleted). Check its id with find_leads.");
   const board = await boardOf(acting, origin, row.boardId);
   return { row, board };
 }
@@ -498,7 +499,7 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
         prisma.lead.groupBy({
           by: ["stageId"],
           _count: { _all: true },
-          where: { boardId: { in: boards.map((b) => b.id) } },
+          where: { AND: [leadWhere(acting), { boardId: { in: boards.map((b) => b.id) } }] },
         }),
         boards.length ? salesPeople(boards[0].teamId) : [],
       ]);
@@ -572,6 +573,7 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
         const person = a.assigned_to ? await personOf(board.teamId, a.assigned_to) : null;
         const rows = await prisma.lead.findMany({
           where: {
+            AND: [leadWhere(acting)],
             boardId: board.id,
             ...(stage && { stageId: stage.id }),
             ...(person && { assignedToId: person.id }),
@@ -675,7 +677,7 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
 
     tool(
       "add_leads",
-      "Put prepared leads on a board, up to 50 a call: a lead database (Leads › Podcast...) to collect them, or an outreach board, each with its fields, people (with their designation and links), its own links, notes, variables and opener emails. They land in the first stage (Dream list) unless a stage is given: one before Ready to reach out, or Dead, since a lead goes into Ready to reach out only once every message is filled in and approved. They go to whoever's key this is unless assigned_to says who. A lead whose name is already on the board is skipped, not doubled, unless allow_duplicates. Never added, whatever allow_duplicates says: a lead without a contact (a person with an email, phone number or handle), and a lead whose YouTube channel or Instagram page (its own, or a person's) is already on any Sales lead (anywhere in Leads or Outreach, Dead leads too). Every lead not added comes back in skipped with its reason, and for a duplicate, the lead already there (where, who added it and when, who has it, its link). Always report the result to the person as a table, one row per lead: its name, Added or Not added, the reason, and for a duplicate the lead already there (its name, where it is, who added it, when, who has it, its link).",
+      "Put prepared leads on a board, up to 50 a call: a lead database (Leads › Podcast...) to collect them, or an outreach board, each with its fields, people (with their designation and links), its own links, notes, variables and opener emails. They land in the first stage (Dream list) unless a stage is given: one before Ready to reach out, or Dead, since a lead goes into Ready to reach out only once every message is filled in and approved. They go to whoever's key this is unless assigned_to says who. A lead whose name is already on the board is skipped, not doubled, unless allow_duplicates. Never added, whatever allow_duplicates says: a lead without a contact (a person with an email, phone number or handle), and a lead whose YouTube channel or Instagram page (its own, or a person's) is already on any Sales lead (anywhere in Leads or Outreach, Dead leads too). Every lead not added comes back in skipped with its reason, and for a duplicate, the lead already there (where, who added it and when, who has it, its link), or only that it's already registered to someone else when it isn't theirs to see. Always report the result to the person as a table, one row per lead: its name, Added or Not added, the reason, and for a duplicate the lead already there (its name, where it is, who added it, when, who has it, its link).",
       z.object({
         board_id: z.string().describe("The board's id or name"),
         leads: z.array(leadIn).min(1).max(50),
@@ -699,7 +701,8 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
         const alreadyThere = (title: string, same: SameLead[]) => ({
           title,
           reason: `Already in Easeus HQ: ${sameLine(same[0])}.`,
-          already: same.map((x) => ({
+          // someone else's says only that it's taken (lib/leadDupes hidden)
+          already: same.filter((x) => !x.hidden).map((x) => ({
             title: x.title,
             where: `${x.where} (${x.stage})`,
             added_by: x.addedBy,
@@ -742,7 +745,7 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
               skipped.push({ title, reason: `Its ${linkKind(twin)} is the same as "${channelsAdded.get(twin)}", added earlier in this call.` });
               continue;
             }
-            const same = await sameChannel(channels);
+            const same = await sameChannel(channels, acting);
             if (same.length) {
               skipped.push(alreadyThere(title, same));
               continue;
@@ -758,11 +761,12 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
                 .filter(([k, v]) => k && v),
             );
             const to = lead.assigned_to ? await personOf(board.teamId, lead.assigned_to) : { id: acting.id, name: acting.name };
+            if (to.id !== acting.id && !isFounder(acting)) throw new ToolError("A lead you add here is yours. Only Level 1 can give it to someone else.");
             const id = await prisma.$transaction(async (tx) => {
               // two adds at once with the same channel take turns, and the second is told (lib/leadDupes)
               if (channels.length) {
                 await takeTurns(tx);
-                const again = await sameChannel(channels);
+                const again = await sameChannel(channels, acting);
                 if (again.length) throw new AlreadyThere(again);
               }
               if (!a.allow_duplicates) {

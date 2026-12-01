@@ -22,5 +22,5 @@ export default async function OrganizationPage() {
       </div>
     );
 
-  return <OrgMap departments={(await orgData(departments)).map((d) => ({ ...d, canRename: buildsDepartment(viewer, d.id) }))} canReorder={setsUp(viewer)} />;
+  return <OrgMap departments={(await orgData(departments, viewer)).map((d) => ({ ...d, canRename: buildsDepartment(viewer, d.id) }))} canReorder={setsUp(viewer)} />;
 }

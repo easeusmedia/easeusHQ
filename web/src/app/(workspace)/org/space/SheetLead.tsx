@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, BriefcaseBusiness, Check, Globe, Mail, Phone, Plus, Trash2, X } from "lucide-react";
-import { channelsIn, columnOf, shownAs, type OutreachBoard, type SheetColumn, type SheetData, type SheetLead } from "@/lib/leadSheet";
+import { channelsIn, columnOf, offerFor, offerNames, shownAs, type Offer, type OutreachBoard, type SheetColumn, type SheetData, type SheetLead } from "@/lib/leadSheet";
 import { CONTACT_ROLES, hexOf, type Contact, type LinkValue } from "@/lib/space";
-import { moveLeadTo, renameLead, setLeadDead, setLeadNotes, setLeadValue } from "./actions";
+import { approveLead, moveLeadTo, renameLead, setLeadDead, setLeadNotes, setLeadOffer, setLeadValue } from "./actions";
+import { SEG_ROW } from "./BoardTabs";
 import { Menu, SECTION, SECTION_BODY, SECTION_HEAD, SECTION_TITLE, TagEditor, dateOf, hrefOf, useDebounced } from "./values";
 import { EditableName } from "../../EditableName";
 import { Dropdown } from "../../Dropdown";
@@ -27,10 +28,68 @@ const ICON: Record<SheetColumn, React.ComponentType<{ size?: number; className?:
 const INPUT = "w-full rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-sm text-foreground outline-none! transition-colors placeholder:text-muted/50 focus:border-accent/40";
 const REMOVE = "grid size-6 shrink-0 place-items-center rounded-md text-muted opacity-0 transition-[opacity,color] group-hover/row:opacity-100 hover:text-rose-300 focus-visible:opacity-100 pointer-coarse:opacity-100";
 
+// Which of its market's outreach boards a lead is for (Core or Amplifier);
+// nothing to choose where there's only one
+export function OfferPick({ offers, value, onChange }: { offers: Offer[]; value: string | null; onChange: (boardId: string) => void }) {
+  if (offers.length < 2) return null;
+  return (
+    <div role="group" aria-label={offerNames(offers)} className={`${SEG_ROW} max-w-full overflow-x-auto`}>
+      {offers.map((o) => (
+        <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)} className="seg flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium">
+          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: hexOf(o.color) }} />
+          {o.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Approve: a lead goes to its board's first stage in outreach (actions
+// approveLead). With no board chosen for it yet, it asks which.
+export function Approve({ title, to, offers, busy = false, className, onApprove }: { title: string; to: Offer | null; offers: Offer[]; busy?: boolean; className: string; onApprove: (boardId: string) => void }) {
+  const face = (
+    <>
+      <Check size={14} /> Approve
+    </>
+  );
+  if (!offers.length) return null;
+  if (to || busy)
+    return (
+      <button type="button" disabled={busy} onClick={() => to && onApprove(to.id)} title={to ? `Approve to ${to.name}` : undefined} aria-label={to ? `Approve ${title} to ${to.name}` : `Approve ${title}`} className={className}>
+        {face}
+      </button>
+    );
+  return (
+    <Menu height={44 + offers.length * 36} width={220} align="end" popup="menu" buttonClassName={className} button={face}>
+      {(closeMenu) => (
+        <div role="group" aria-label="Approve to" className="max-h-72 overflow-y-auto">
+          <p className="px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">Approve to</p>
+          {offers.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                closeMenu();
+                onApprove(o.id);
+              }}
+              className="menu-item px-2.5 py-1.5 text-sm"
+            >
+              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: hexOf(o.color) }} />
+              <span className="min-w-0 flex-1 truncate">{o.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Menu>
+  );
+}
+
 // A Leads tab's lead, opened from its row (Sales > Leads, 3 Nov 2026): its
 // name, its people (each with a designation and every link, email and number
 // pasted for them, each landing in its own column), its own links and
-// notes; Move to an outreach board; delete, to Dead leads. Every change
+// notes; which board it's for and Approve, which sends it there; Move to
+// anywhere else; delete, to Dead leads. Every change
 // saves as it's made. Open while `lead`
 // is set; closing calls onClose.
 export function SheetLeadWindow({ lead, sheet, targets, roles, onClose }: { lead: SheetLead | null; sheet: SheetData; targets: OutreachBoard[]; roles: string[]; onClose: () => void }) {
@@ -124,7 +183,12 @@ function Page({
   const [people, setPeople] = useState<Contact[]>(lead.contacts);
   const [links, setLinks] = useState<LinkValue[]>(lead.links);
   const [notes, setNotes] = useState(lead.notes);
-  const [tags, setTags] = useState<string[]>(lead.tags);
+  // its board's tag (or tags: one picked clears the rest) apart from its others
+  const { offers } = sheet;
+  const isOffer = (t: string) => offers.some((o) => o.tag === t);
+  const [offerId, setOfferId] = useState<string | null>(offerFor(lead.tags, offers)?.id ?? null);
+  const [offerTags, setOfferTags] = useState<string[]>(lead.tags.filter(isOffer));
+  const [tags, setTags] = useState<string[]>(lead.tags.filter((t) => !isOffer(t)));
   const [status, setStatus] = useState<Status>(null);
   const statusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -197,14 +261,26 @@ function Page({
             }}
           />
         </div>
-        {/* its tags (Core, Amplifier…), any the team types */}
+        {/* the board it's for, then its other tags, any the team types */}
+        <OfferPick
+          offers={offers}
+          value={offerId}
+          onChange={async (boardId) => {
+            const before = offerId;
+            setOfferId(boardId);
+            const res = await run(setLeadOffer(id, boardId));
+            if (res.error) setOfferId(before);
+            else if (res.tags) setOfferTags(res.tags.filter((t) => !tags.includes(t)));
+          }}
+        />
         {sheet.tagsField && (
           <LeadTags
-            field={sheet.tagsField}
+            field={{ ...sheet.tagsField, options: sheet.tagsField.options.filter((o) => !isOffer(o.id)) }}
             value={tags}
             save={(next) => {
               setTags(next);
-              run(setLeadValue(id, sheet.tagsField!.id, next.length ? next : null));
+              const all = [...offerTags, ...next];
+              run(setLeadValue(id, sheet.tagsField!.id, all.length ? all : null));
             }}
           />
         )}
@@ -276,7 +352,7 @@ function Page({
         </section>
       </div>
 
-      {/* along the bottom: delete, who added it, Move to, Close */}
+      {/* along the bottom: delete, who added it, Move to, Approve, Close */}
       <div className="mt-3 flex shrink-0 items-center gap-3 border-t border-border pt-3">
         <button type="button" onClick={() => leave(setLeadDead(id, true))} aria-label="Delete lead" title="Delete lead (to Dead leads)" className="shrink-0 rounded-md p-1.5 text-muted hover:text-red-400">
           <Trash2 size={14} />
@@ -304,7 +380,7 @@ function Page({
             width={260}
             align="end"
             popup="menu"
-            buttonClassName="btn btn-glow shrink-0"
+            buttonClassName={`btn shrink-0 ${offers.length ? "btn-ghost" : "btn-glow"}`}
             button={
               <>
                 <ArrowRight size={14} /> Move to
@@ -338,6 +414,7 @@ function Page({
             )}
           </Menu>
         )}
+        <Approve title={lead.title} to={offers.find((o) => o.id === offerId) ?? null} offers={offers} busy={status === "saving"} className="btn btn-glow shrink-0" onApprove={(boardId) => leave(approveLead(id, boardId))} />
         <button type="button" onClick={close} className="btn btn-ghost shrink-0">
           Close
         </button>

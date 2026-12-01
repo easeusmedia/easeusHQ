@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrange, channelOf, channelsIn, columnOf, movedValues, shownAs, passesSheetFilter, NO_FILTER, tabTag, type SheetLead } from "./leadSheet.ts";
+import { arrange, channelOf, channelsIn, columnOf, movedValues, shownAs, passesSheetFilter, NO_FILTER, offerFor, offerNames, offersOf, tabTag, withoutOffers, type SheetLead } from "./leadSheet.ts";
 
 test("a pasted detail is told by what it is", () => {
   assert.deepEqual(channelOf("mehta@clinic.in"), { kind: "email", value: "mehta@clinic.in" });
@@ -139,4 +139,28 @@ test("a Leads tab's own tag: the core database Core, the amplifier one Amplifier
   assert.equal(tabTag("Podcast"), null);
   assert.equal(tabTag("Champions"), null);
   assert.equal(tabTag("Scorecard"), null);
+});
+
+test("a market's boards are what its leads are for, whatever the market", () => {
+  const boards = [{ id: "b1", name: "Core" }, { id: "b2", name: "Amplifier" }, { id: "b3", name: "Enterprise" }];
+  const tags = [{ id: "t-core", name: " core ", color: "yellow" }, { id: "t-vip", name: "VIP", color: "red" }];
+  const offers = offersOf(boards, tags);
+  // Core has a tag already; the others' are made when a lead first needs them
+  assert.deepEqual(offers.map((o) => [o.id, o.tag, o.color]), [["b1", "t-core", "yellow"], ["b2", null, "green"], ["b3", null, "blue"]]);
+  assert.equal(offerFor(["t-vip", "t-core"], offers)?.id, "b1");
+  // none chosen, or two: it has to be asked
+  assert.equal(offerFor(["t-vip"], offers), null);
+  const both = offersOf(boards, [...tags, { id: "t-amp", name: "Amplifier", color: "green" }]);
+  assert.equal(offerFor(["t-core", "t-amp"], both), null);
+  // a market with one board has nothing to choose, and one with none nowhere to go
+  assert.equal(offerFor([], offersOf([boards[2]], tags))?.id, "b3");
+  assert.equal(offerFor(["t-core"], []), null);
+  assert.equal(offerNames(boards), "Core, Amplifier or Enterprise");
+  assert.equal(offerNames(boards.slice(0, 2)), "Core or Amplifier");
+});
+
+test("leaving Leadwell, only the board's tag is dropped", () => {
+  const fields = [{ id: "f", name: "Tags", kind: "multi", options: [{ id: "t-core", name: "Core" }, { id: "t-vip", name: "VIP" }] }, { id: "n", name: "Other", kind: "text" }];
+  assert.deepEqual(withoutOffers(fields, { f: ["t-core", "t-vip"], n: "x" }, [{ name: "Core" }, { name: "Amplifier" }]), { f: ["t-vip"], n: "x" });
+  assert.deepEqual(withoutOffers(fields, { n: "x" }, [{ name: "Core" }]), { n: "x" });
 });

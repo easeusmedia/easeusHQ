@@ -5,7 +5,7 @@ import { getViewer } from "@/lib/viewer";
 import { isFounder, seesSalesMail } from "@/lib/scope";
 import { gmailAccount } from "@/lib/gmail";
 import { syncSalesInboxIfDue } from "@/lib/mailSync";
-import { ACTIVITY_TABS, activity, aliases, EMAIL_FILTERS, emails, linkClicks, mailDetail, performance, RANGES, type ActivityTab, type EmailFilter, type Range } from "@/lib/mailReport";
+import { ACTIVITY_TABS, activity, aliases, EMAIL_FILTERS, emails, linkClicks, mailBy, mailDetail, performance, RANGES, type ActivityTab, type EmailFilter, type Range } from "@/lib/mailReport";
 import { docDetail, docs } from "@/lib/docTrack";
 import { PrefetchLink as Link } from "@/app/(workspace)/PrefetchLink";
 import { AliasPicker, PdfUpload } from "./controls";
@@ -39,6 +39,8 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
   const tab: Tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as Tab) : "home";
   const [all, inbox, host] = await Promise.all([aliases(), gmailAccount("sales"), headers().then((h) => h.get("host"))]);
   const alias = sp.alias && all.includes(sp.alias) ? sp.alias : null;
+  // only their own leads' emails, unless they're Level 1
+  const by = mailBy(viewer, alias);
   const query = (p: Record<string, string>) => `?${new URLSearchParams({ ...(alias ? { alias } : {}), ...p })}`;
   const origin = `${host?.startsWith("localhost") ? "http" : "https"}://${host}`;
   const now = nowMs();
@@ -47,39 +49,39 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
 
   let body: React.ReactNode;
   if (tab === "home") {
-    const [items, report] = await Promise.all([activity(alias, 8), performance(alias, "day")]);
+    const [items, report] = await Promise.all([activity(by, 8), performance(by, "day")]);
     body = (
       <>
-        <MailSection base="/email" range={sp.mail} />
+        <MailSection base="/email" range={sp.mail} by={by} />
         <HomeView items={items} report={report} now={now} query={query} />
       </>
     );
   } else if (tab === "activity") {
     const show: ActivityTab = sp.show && sp.show in ACTIVITY_TABS ? (sp.show as ActivityTab) : "all";
     const before = sp.before && !Number.isNaN(Date.parse(sp.before)) ? new Date(sp.before) : undefined;
-    const items = await activity(alias, 100, before, show);
+    const items = await activity(by, 100, before, show);
     body = <ActivityView items={items} tab={show} now={now} query={query} older={items.length === 100 ? query({ tab: "activity", show, before: items[items.length - 1].at }) : null} />;
   } else if (tab === "emails" && sp.mail) {
     // one email, and everything that happened to it
-    const m = await mailDetail(sp.mail);
+    const m = await mailDetail(sp.mail, by);
     if (!m) redirect(`/email${query({ tab: "emails" })}`);
     const gmail = m.threadId && inbox ? `https://mail.google.com/mail/?authuser=${encodeURIComponent(inbox)}#all/${m.threadId}` : null;
     body = <MailView m={m} gmail={gmail} back={query({ tab: "emails" })} now={now} />;
   } else if (tab === "emails") {
     const filter: EmailFilter = sp.filter && sp.filter in EMAIL_FILTERS ? (sp.filter as EmailFilter) : "opened";
     const n = Math.min(1000, Math.max(50, Number(sp.n) || 50));
-    const rows = await emails(alias, filter, n + 1);
+    const rows = await emails(by, filter, n + 1);
     body = <EmailsView rows={rows.slice(0, n)} filter={filter} more={rows.length > n ? query({ tab, filter, n: String(n + 50) }) : null} query={query} />;
   } else if (tab === "links") {
-    body = <LinksView rows={await linkClicks(alias)} csv={`/email/export${query({ tab: "links" })}`} />;
+    body = <LinksView rows={await linkClicks(by)} csv={`/email/export${query({ tab: "links" })}`} />;
   } else if (tab === "pdfs") {
-    const doc = sp.doc ? await docDetail(sp.doc) : null;
-    body = doc ? <PdfDetail doc={doc} origin={origin} /> : <PdfsView docs={await docs(alias)} origin={origin} upload={<PdfUpload />} />;
+    const doc = sp.doc ? await docDetail(sp.doc, by) : null;
+    body = doc ? <PdfDetail doc={doc} origin={origin} /> : <PdfsView docs={await docs(by)} origin={origin} upload={<PdfUpload />} />;
   } else {
     const range: Range = sp.range && sp.range in RANGES ? (sp.range as Range) : "month";
     body = (
       <PerformanceView
-        p={await performance(alias, range)}
+        p={await performance(by, range)}
         range={range}
         by={sp.by === "domain" ? "domain" : "email"}
         query={query}

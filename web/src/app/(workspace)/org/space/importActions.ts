@@ -288,7 +288,8 @@ export async function findContacts(boardId: string, leads: LeadIn[]): Promise<Do
 // empty (lib/channelCountry), no Claude in either.
 // duplicates: leads whose name is already on the board, added anyway when asked
 // earlier: the ids this import added in its fifties before, so the whole import is one step to undo
-export async function importLeads(boardId: string, leads: LeadIn[], duplicates = false, unread: string[] = [], earlier: string[] = []): Promise<Done & { created?: number; skipped?: number; ids?: string[]; failed?: { title: string; error: string }[] }> {
+// ownerId: whose portal Level 1 is importing on, whose leads these are (anyone else's are their own)
+export async function importLeads(boardId: string, leads: LeadIn[], duplicates = false, unread: string[] = [], earlier: string[] = [], ownerId: string | null = null): Promise<Done & { created?: number; skipped?: number; ids?: string[]; failed?: { title: string; error: string }[] }> {
   const b = await boardFor(boardId);
   if ("error" in b) return b;
   // the origin only makes the links add_leads sends back, unused here
@@ -305,7 +306,10 @@ export async function importLeads(boardId: string, leads: LeadIn[], duplicates =
     // ponytail: every fifty keeps the import's step again, so a big import snaps its earlier leads each time; fine to a few thousand
     const res = await withUndo(
       (r: Res) => [...before, ...r.created.map((c) => c.id)].map((id) => ({ table: "Lead", id })),
-      async () => (await add.run({ board_id: boardId, leads: await importCountries(boardId, leads), allow_duplicates: duplicates === true })) as Res,
+      async () => {
+        const read = await importCountries(boardId, leads);
+        return (await add.run({ board_id: boardId, leads: isFounder(b.viewer) && ownerId ? read.map((l) => ({ ...l, assigned_to: ownerId })) : read, allow_duplicates: duplicates === true })) as Res;
+      },
     );
     const ids = res.created.map((c) => c.id);
     const again = res.created.filter((c) => late.has(key(c.title))).map((c) => c.id);
