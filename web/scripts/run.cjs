@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 // Runs a TypeScript script in this folder with the app's own "@/..." paths.
 //   node --env-file=.env scripts/run.cjs scripts/<name>.ts [args]
 const { resolve } = require("path");

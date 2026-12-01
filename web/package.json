@@ -7,6 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "setup": "node scripts/setup.mjs",
+    "review": "node scripts/review.mjs",
     "postinstall": "prisma generate",
     "extension": "rm -rf .extension-build && mkdir -p '.extension-build/Easeus Mail Tracker' && cp extension/* '.extension-build/Easeus Mail Tracker/' && rm -f public/mail-tracker.zip && cd .extension-build && zip -qrX ../public/mail-tracker.zip 'Easeus Mail Tracker' && cd .. && rm -rf .extension-build",
     "pdf-worker": "cp node_modules/pdfjs-dist/build/pdf.worker.min.mjs public/pdf.worker.min.mjs"

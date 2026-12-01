@@ -1,0 +1,25 @@
+# A feature that changes the database can't go live before the live database
+# has the change, or the live site breaks. This stays red until Abhishek has
+# updated it and added the label below.
+name: Database
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+permissions:
+  contents: read
+jobs:
+  database:
+    name: Database
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - if: ${{ !contains(github.event.pull_request.labels.*.name, 'live database updated') }}
+        run: |
+          if ! git diff --quiet HEAD^1 HEAD -- web/prisma/schema.prisma; then
+            echo "::error::This changes the database. Abhishek updates the live database first, then adds the label: live database updated"
+            exit 1
+          fi

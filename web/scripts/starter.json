@@ -1,0 +1,3087 @@
+{
+ "teams": [
+  {
+   "id": "3f1bde4c-dc98-41ba-8601-8a2367b1853f",
+   "name": "Admin & Technical",
+   "slug": "admin-technical",
+   "sortOrder": 6,
+   "keywords": ""
+  },
+  {
+   "id": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "name": "Production",
+   "slug": "production",
+   "sortOrder": 0,
+   "keywords": "edit, edits, edited, editing, re edit, editor, editors, reel, reels, curate, curation, podcast, trailer, teaser, thumbnail, thumbnails, graphic, graphics, design, designs, banner, poster, carousel, video, videos, shorts, shoot, audio, sound, mix, voiceover, sync, colour, color, grade, export, render, inspection, cut, broll, b roll, motion, subtitles, revision, revisions"
+  },
+  {
+   "id": "5e8c6b30-d2d5-4957-b0e5-01e99cf347a3",
+   "name": "Client Services",
+   "slug": "client-services",
+   "sortOrder": 2,
+   "keywords": "client call, call, meeting, update, brief, briefing, onboarding, feedback, deadline, approval, check in, catch up"
+  },
+  {
+   "id": "ac1e0613-364e-40f0-a1de-45cc2ad3d99d",
+   "name": "Content Ideation & Strategy",
+   "slug": "content",
+   "sortOrder": 3,
+   "keywords": "content, script, scripts, scripting, write, writing, hook, hooks, idea, ideas, ideation, strategy, research, caption, captions, calendar, topic, topics, plan, planning, storyboard"
+  },
+  {
+   "id": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "name": "Dashboard",
+   "slug": "sales",
+   "sortOrder": 1,
+   "keywords": "sales, lead, leads, prospect, prospects, outreach, cold email, discovery, discovery call, proposal, pitch, deck, follow up, followup, deal, quote, pricing, package, packages"
+  },
+  {
+   "id": "f19ff161-7157-4679-8dbb-f74230069131",
+   "name": "HR & Talent Acquisition",
+   "slug": "finance",
+   "sortOrder": 5,
+   "keywords": "invoice, invoices, payment, payments, payroll, salary, gst, tax, filing, accounts, bill, billing, hiring, hire, interview, interviews, recruit, recruitment, candidate, candidates, job post, video editor, video editors, graphic designer, hr, leave, contract, expense, expenses"
+  },
+  {
+   "id": "fe128da9-95de-4078-b7c3-66d0a293db04",
+   "name": "Distribution",
+   "slug": "distribution",
+   "sortOrder": 4,
+   "keywords": "post, posts, posting, upload, uploads, publish, schedule, scheduling, youtube, instagram, linkedin, social, socials, seo, analytics, report, ads, ad campaign, boost, story, stories, comments, reply, hashtags"
+  }
+ ],
+ "jobTitles": [
+  {
+   "id": "1dc7b9ec-cd3c-4d69-a8ec-7e536e2163c5",
+   "name": "Scriptwriter",
+   "sortOrder": 6,
+   "teamId": "ac1e0613-364e-40f0-a1de-45cc2ad3d99d",
+   "workflow": "todo"
+  },
+  {
+   "id": "23c27a83-037d-448a-bfb3-ee7629cc9f1c",
+   "name": "Tech Support",
+   "sortOrder": 16,
+   "teamId": "3f1bde4c-dc98-41ba-8601-8a2367b1853f",
+   "workflow": "todo"
+  },
+  {
+   "id": "28c0c136-71e8-41ea-aa93-4395a394906b",
+   "name": "Sales Representative",
+   "sortOrder": 0,
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "workflow": "todo"
+  },
+  {
+   "id": "42979c93-2f0c-4710-b084-d64d06c93a02",
+   "name": "Senior Video Editor",
+   "sortOrder": 8,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "workflow": "video"
+  },
+  {
+   "id": "67b6490f-2da7-4d63-a3fa-c58348ac8cec",
+   "name": "Relationship Manager",
+   "sortOrder": 2,
+   "teamId": "5e8c6b30-d2d5-4957-b0e5-01e99cf347a3",
+   "workflow": "todo"
+  },
+  {
+   "id": "6d8b2d29-0c8f-4fc1-a864-8bea82ce941c",
+   "name": "Lead Finder",
+   "sortOrder": 1,
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "workflow": "todo"
+  },
+  {
+   "id": "7b7c868a-7b9c-4bc6-8031-dc46dd7ea5c8",
+   "name": "Video Editor",
+   "sortOrder": 7,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "workflow": "video"
+  },
+  {
+   "id": "7ea9a25d-ad10-4851-aaf9-263792b2fdcd",
+   "name": "Social Media Manager",
+   "sortOrder": 11,
+   "teamId": "fe128da9-95de-4078-b7c3-66d0a293db04",
+   "workflow": "todo"
+  },
+  {
+   "id": "880e4e25-5db2-4cec-ae18-fdf2b9759057",
+   "name": "File Management",
+   "sortOrder": 18,
+   "teamId": "3f1bde4c-dc98-41ba-8601-8a2367b1853f",
+   "workflow": "todo"
+  },
+  {
+   "id": "912328a8-1f23-4ef7-b496-d1fd6b3947d6",
+   "name": "Content Curator",
+   "sortOrder": 5,
+   "teamId": "ac1e0613-364e-40f0-a1de-45cc2ad3d99d",
+   "workflow": "todo"
+  },
+  {
+   "id": "9b0e8845-cb2b-4ee6-9403-0675ba12f71d",
+   "name": "Project Manager",
+   "sortOrder": 3,
+   "teamId": "5e8c6b30-d2d5-4957-b0e5-01e99cf347a3",
+   "workflow": "todo"
+  },
+  {
+   "id": "b15969d7-8ea4-4fb8-8d14-72197fce3bdc",
+   "name": "Graphic Designer",
+   "sortOrder": 9,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "workflow": "design"
+  },
+  {
+   "id": "ba457b99-1532-4fa4-94bc-950baaaa90a4",
+   "name": "Sound Engineer",
+   "sortOrder": 10,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "workflow": "todo"
+  },
+  {
+   "id": "c39f20d1-65d0-49de-8396-aab57e9bede8",
+   "name": "Content Strategist",
+   "sortOrder": 4,
+   "teamId": "ac1e0613-364e-40f0-a1de-45cc2ad3d99d",
+   "workflow": "todo"
+  },
+  {
+   "id": "cd11921e-f1fc-439c-a05a-0d06af2f46bd",
+   "name": "YouTube Channel Manager",
+   "sortOrder": 12,
+   "teamId": "fe128da9-95de-4078-b7c3-66d0a293db04",
+   "workflow": "todo"
+  },
+  {
+   "id": "d035de57-05a3-4276-b759-fff4589dd529",
+   "name": "HR & Hiring",
+   "sortOrder": 15,
+   "teamId": "f19ff161-7157-4679-8dbb-f74230069131",
+   "workflow": "todo"
+  },
+  {
+   "id": "ded00234-bbe3-4d02-9570-65d3777c9b3c",
+   "name": "Operations",
+   "sortOrder": 17,
+   "teamId": "3f1bde4c-dc98-41ba-8601-8a2367b1853f",
+   "workflow": "todo"
+  },
+  {
+   "id": "f073e072-b19d-41ce-9e1f-39fa924dd313",
+   "name": "Accounts",
+   "sortOrder": 14,
+   "teamId": "f19ff161-7157-4679-8dbb-f74230069131",
+   "workflow": "todo"
+  }
+ ],
+ "taskTags": [
+  {
+   "id": "06736f7d-e83a-4a64-bb25-b1db146a6bb7",
+   "name": "Follow-up",
+   "clientFacing": false,
+   "sortOrder": 103,
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "roleId": "28c0c136-71e8-41ea-aa93-4395a394906b",
+   "workflow": "todo"
+  },
+  {
+   "id": "262331f7-3a86-4ac1-8ba7-abf28a55b69b",
+   "name": "Clinic Video",
+   "clientFacing": true,
+   "sortOrder": 108,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "roleId": null,
+   "workflow": "todo"
+  },
+  {
+   "id": "40c11ee5-aa2e-404b-8a60-11074fb03c60",
+   "name": "Colour correction",
+   "clientFacing": false,
+   "sortOrder": 4,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "roleId": "7b7c868a-7b9c-4bc6-8031-dc46dd7ea5c8",
+   "workflow": "video"
+  },
+  {
+   "id": "5e0bc61b-e9c2-4b78-8ed1-3ea5cbd5908d",
+   "name": "Onboarding call",
+   "clientFacing": false,
+   "sortOrder": 104,
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "roleId": "28c0c136-71e8-41ea-aa93-4395a394906b",
+   "workflow": "todo"
+  },
+  {
+   "id": "62cabd4b-3613-40f1-b31c-add012a5996c",
+   "name": "Podcast editing",
+   "clientFacing": true,
+   "sortOrder": 2,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "roleId": "7b7c868a-7b9c-4bc6-8031-dc46dd7ea5c8",
+   "workflow": "video"
+  },
+  {
+   "id": "669d2b20-53af-4917-abf5-0d616f9586f4",
+   "name": "YouTube management",
+   "clientFacing": false,
+   "sortOrder": 8,
+   "teamId": "fe128da9-95de-4078-b7c3-66d0a293db04",
+   "roleId": "cd11921e-f1fc-439c-a05a-0d06af2f46bd",
+   "workflow": "todo"
+  },
+  {
+   "id": "67b048f4-7b76-4667-a7ce-81ca63c9df7d",
+   "name": "Graphic",
+   "clientFacing": true,
+   "sortOrder": 6,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "roleId": "b15969d7-8ea4-4fb8-8d14-72197fce3bdc",
+   "workflow": "design"
+  },
+  {
+   "id": "6afee7d1-2e16-43fb-9519-428d021b4deb",
+   "name": "Cold outreach",
+   "clientFacing": false,
+   "sortOrder": 100,
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "roleId": "6d8b2d29-0c8f-4fc1-a864-8bea82ce941c",
+   "workflow": "todo"
+  },
+  {
+   "id": "78e1b347-be08-4538-96ce-9cd189b211d8",
+   "name": "Discovery call",
+   "clientFacing": false,
+   "sortOrder": 101,
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "roleId": "28c0c136-71e8-41ea-aa93-4395a394906b",
+   "workflow": "todo"
+  },
+  {
+   "id": "ad66f133-2c7e-4268-a9a8-fe49d651bdba",
+   "name": "Audio engineering",
+   "clientFacing": false,
+   "sortOrder": 5,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "roleId": "ba457b99-1532-4fa4-94bc-950baaaa90a4",
+   "workflow": "todo"
+  },
+  {
+   "id": "ba35cb1b-d33c-4a04-bc91-39b4fcbb62d2",
+   "name": "Thumbnail",
+   "clientFacing": true,
+   "sortOrder": 3,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "roleId": "b15969d7-8ea4-4fb8-8d14-72197fce3bdc",
+   "workflow": "design"
+  },
+  {
+   "id": "c7df420b-d00c-4712-8283-1eb4ddc6a859",
+   "name": "Proposal",
+   "clientFacing": false,
+   "sortOrder": 102,
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "roleId": "28c0c136-71e8-41ea-aa93-4395a394906b",
+   "workflow": "todo"
+  },
+  {
+   "id": "db4ff975-84b7-47aa-9dc5-47aa6269959f",
+   "name": "Client call",
+   "clientFacing": false,
+   "sortOrder": 107,
+   "teamId": "5e8c6b30-d2d5-4957-b0e5-01e99cf347a3",
+   "roleId": "67b6490f-2da7-4d63-a3fa-c58348ac8cec",
+   "workflow": "todo"
+  },
+  {
+   "id": "e28cd413-c307-412b-a73f-75ac3062678e",
+   "name": "Social media post",
+   "clientFacing": true,
+   "sortOrder": 7,
+   "teamId": "fe128da9-95de-4078-b7c3-66d0a293db04",
+   "roleId": "7ea9a25d-ad10-4851-aaf9-263792b2fdcd",
+   "workflow": "todo"
+  },
+  {
+   "id": "ec7d9796-7c40-4739-aa91-eaf33889bae4",
+   "name": "Trailer",
+   "clientFacing": true,
+   "sortOrder": 1,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "roleId": "7b7c868a-7b9c-4bc6-8031-dc46dd7ea5c8",
+   "workflow": "video"
+  },
+  {
+   "id": "f67cc9d5-b57e-47f1-94c4-3427b3394087",
+   "name": "Reel curation",
+   "clientFacing": false,
+   "sortOrder": 105,
+   "teamId": "ac1e0613-364e-40f0-a1de-45cc2ad3d99d",
+   "roleId": "912328a8-1f23-4ef7-b496-d1fd6b3947d6",
+   "workflow": "todo"
+  },
+  {
+   "id": "f9a52ced-7197-46f0-8d93-e5780395b6c2",
+   "name": "Reel",
+   "clientFacing": true,
+   "sortOrder": 0,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "roleId": "7b7c868a-7b9c-4bc6-8031-dc46dd7ea5c8",
+   "workflow": "video"
+  },
+  {
+   "id": "fde6054d-039d-41c5-8417-2fe8f7dcf781",
+   "name": "Home Video",
+   "clientFacing": true,
+   "sortOrder": 109,
+   "teamId": "50047403-8fb0-404c-ae51-ad37eb3f9ed5",
+   "roleId": null,
+   "workflow": "todo"
+  }
+ ],
+ "spaces": [
+  {
+   "id": "066a1515-ad59-4747-adb7-4b31348a4d8d",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": "e04ba969-b2f3-4302-a8e7-f5a2acf25f40",
+   "kind": "board",
+   "leadBank": false,
+   "name": "Podcast",
+   "slug": "podcast",
+   "sortOrder": 1
+  },
+  {
+   "id": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": "c3e7a04c-f6e4-4cd6-b5ae-c0603ec3fc49",
+   "kind": "board",
+   "leadBank": false,
+   "name": "Amplifier",
+   "slug": "amplifier",
+   "sortOrder": 2
+  },
+  {
+   "id": "3f54aaf2-0361-4448-bb14-0c213f3330ac",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": null,
+   "kind": "section",
+   "leadBank": false,
+   "name": "Outreach",
+   "slug": "outreach",
+   "sortOrder": 1
+  },
+  {
+   "id": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": "d1797ccf-fedf-4deb-8349-c83ddaa96b06",
+   "kind": "board",
+   "leadBank": false,
+   "name": "Dream 150 Instagram",
+   "slug": "dream-150-instagram",
+   "sortOrder": 2
+  },
+  {
+   "id": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": "d1797ccf-fedf-4deb-8349-c83ddaa96b06",
+   "kind": "board",
+   "leadBank": false,
+   "name": "Dream 300 YouTube",
+   "slug": "dream-300-youtube",
+   "sortOrder": 1
+  },
+  {
+   "id": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": "c3e7a04c-f6e4-4cd6-b5ae-c0603ec3fc49",
+   "kind": "board",
+   "leadBank": false,
+   "name": "Core",
+   "slug": "dream-156-podcasts-core-offer",
+   "sortOrder": 1
+  },
+  {
+   "id": "a02924a3-ee47-4c96-8c3c-df6f863ca3bf",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": "e04ba969-b2f3-4302-a8e7-f5a2acf25f40",
+   "kind": "board",
+   "leadBank": false,
+   "name": "Doctors",
+   "slug": "doctors",
+   "sortOrder": 2
+  },
+  {
+   "id": "c3e7a04c-f6e4-4cd6-b5ae-c0603ec3fc49",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": "3f54aaf2-0361-4448-bb14-0c213f3330ac",
+   "kind": "portal",
+   "leadBank": false,
+   "name": "Podcast",
+   "slug": "podcast",
+   "sortOrder": 1
+  },
+  {
+   "id": "d1797ccf-fedf-4deb-8349-c83ddaa96b06",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": "3f54aaf2-0361-4448-bb14-0c213f3330ac",
+   "kind": "portal",
+   "leadBank": false,
+   "name": "Doctors",
+   "slug": "doctors",
+   "sortOrder": 2
+  },
+  {
+   "id": "e04ba969-b2f3-4302-a8e7-f5a2acf25f40",
+   "teamId": "c03237de-8de7-46fd-8724-62748b450ebb",
+   "parentId": null,
+   "kind": "portal",
+   "leadBank": true,
+   "name": "Leadwell",
+   "slug": "leads",
+   "sortOrder": 0
+  }
+ ],
+ "stages": [
+  {
+   "id": "021b36c5-881b-4370-928c-0a286f926149",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Day 1",
+   "color": "blue",
+   "sortOrder": 4,
+   "role": null
+  },
+  {
+   "id": "03238a75-9cf4-4fab-a5a7-c81786eeae94",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "No reply after the audit",
+   "color": "orange",
+   "sortOrder": 13,
+   "role": null
+  },
+  {
+   "id": "03b4b14e-1a7a-42b3-9448-e1d6c5b775e0",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Day 7",
+   "color": "blue",
+   "sortOrder": 10,
+   "role": null
+  },
+  {
+   "id": "06bc3303-89a1-4010-800f-f4002296795f",
+   "boardId": "066a1515-ad59-4747-adb7-4b31348a4d8d",
+   "name": "Leads",
+   "color": "gray",
+   "sortOrder": 1,
+   "role": null
+  },
+  {
+   "id": "09b90e1c-ea0b-4e51-9020-91ba1c5417ff",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Day 1",
+   "color": "blue",
+   "sortOrder": 3,
+   "role": null
+  },
+  {
+   "id": "0ba6a8de-a16b-4086-b18f-c12b869c1c7a",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Day 6 · Email 3",
+   "color": "blue",
+   "sortOrder": 9,
+   "role": null
+  },
+  {
+   "id": "0c792ad4-2952-4ab8-b440-af8e6e06b371",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Dead",
+   "color": "red",
+   "sortOrder": 15,
+   "role": null
+  },
+  {
+   "id": "0cbd6b17-524e-4920-9c17-b4fa56afae38",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Day 1",
+   "color": "blue",
+   "sortOrder": 4,
+   "role": null
+  },
+  {
+   "id": "154ece2e-abfb-498a-bb14-77acd0429273",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Day 8 · Email 4",
+   "color": "blue",
+   "sortOrder": 10,
+   "role": null
+  },
+  {
+   "id": "17d416d7-0e2f-4509-86d3-5ab8ba65ceaa",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Day 5 · Instagram DM 2",
+   "color": "blue",
+   "sortOrder": 7,
+   "role": null
+  },
+  {
+   "id": "1a4d835e-222f-4456-9bbd-3902d69512a9",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Replied",
+   "color": "green",
+   "sortOrder": 12,
+   "role": "replied"
+  },
+  {
+   "id": "1b5af086-01f5-4138-96de-b9e46aadd4bc",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Dead",
+   "color": "red",
+   "sortOrder": 16,
+   "role": null
+  },
+  {
+   "id": "1d08fc8a-d0f7-41bb-9cd7-b41306905a48",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Ready to reach out",
+   "color": "cyan",
+   "sortOrder": 3,
+   "role": null
+  },
+  {
+   "id": "270f05b9-a903-411d-8280-b3552c9cc8e5",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Call booked",
+   "color": "green",
+   "sortOrder": 17,
+   "role": null
+  },
+  {
+   "id": "297dbc25-4d22-4adf-978e-39823da1a029",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Dream List",
+   "color": "default",
+   "sortOrder": 1,
+   "role": null
+  },
+  {
+   "id": "2e646f0c-a127-44e5-8098-b1190fbff96e",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Audit follow-up 1",
+   "color": "blue",
+   "sortOrder": 13.5,
+   "role": null
+  },
+  {
+   "id": "367c83e6-6e5e-4953-9a89-03e30d25fa5d",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Day 3 · Email 2",
+   "color": "blue",
+   "sortOrder": 6,
+   "role": null
+  },
+  {
+   "id": "3829046f-5ab6-4c2c-88b8-15bba8006024",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Day 5 · Instagram 2",
+   "color": "blue",
+   "sortOrder": 8,
+   "role": null
+  },
+  {
+   "id": "3842855f-f1f3-4c63-886f-c538ddb7ad16",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Stage 1",
+   "color": "default",
+   "sortOrder": 1,
+   "role": null
+  },
+  {
+   "id": "4214e71a-93cd-4455-b97f-a1f909e5113c",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Day 8 · Email 4",
+   "color": "blue",
+   "sortOrder": 10,
+   "role": null
+  },
+  {
+   "id": "42d71847-0cc6-4b32-ac35-c902174c0cab",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Parked for later",
+   "color": "gray",
+   "sortOrder": 18,
+   "role": "parked"
+  },
+  {
+   "id": "45a0b9f5-029b-4394-a225-3101ee9658fc",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "No reply after the audit",
+   "color": "orange",
+   "sortOrder": 13,
+   "role": null
+  },
+  {
+   "id": "46563590-285f-4532-a8ba-853febea8eb4",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Audit sent",
+   "color": "purple",
+   "sortOrder": 11,
+   "role": null
+  },
+  {
+   "id": "487fd234-eef5-4f0a-9305-a1ae73056096",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Day 2 · Instagram DM 1",
+   "color": "blue",
+   "sortOrder": 4,
+   "role": null
+  },
+  {
+   "id": "496dd8d8-6287-4293-a2a9-ceb1fc8f0e5f",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Replied",
+   "color": "green",
+   "sortOrder": 12,
+   "role": "replied"
+  },
+  {
+   "id": "4b5656c2-d5da-4339-8eb8-d2211d1b69c2",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Day 1",
+   "color": "blue",
+   "sortOrder": 3,
+   "role": null
+  },
+  {
+   "id": "4e4f3dc8-baad-4c5a-ae9e-f88a97fe778c",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Day 3 · Email 2",
+   "color": "blue",
+   "sortOrder": 5,
+   "role": null
+  },
+  {
+   "id": "4e764fe2-771d-4e67-8380-bdc688f2d440",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Day 4 · LinkedIn DM",
+   "color": "blue",
+   "sortOrder": 7,
+   "role": null
+  },
+  {
+   "id": "4ed77dce-d518-4c89-a882-bc1326f20b6b",
+   "boardId": "a02924a3-ee47-4c96-8c3c-df6f863ca3bf",
+   "name": "Dead",
+   "color": "red",
+   "sortOrder": 2,
+   "role": null
+  },
+  {
+   "id": "504182f9-859b-4b6d-b8b8-6e86604ba474",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Day 2 · Instagram 1",
+   "color": "blue",
+   "sortOrder": 5,
+   "role": null
+  },
+  {
+   "id": "63629de3-fd2b-45ed-b42f-73c967fd4103",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Day 7",
+   "color": "blue",
+   "sortOrder": 10,
+   "role": null
+  },
+  {
+   "id": "697cfc72-be93-41bc-8bbd-b0f6348908ad",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Day 7",
+   "color": "blue",
+   "sortOrder": 9,
+   "role": null
+  },
+  {
+   "id": "6f3e0d9f-d6f2-4592-9da7-f181281f711b",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Audit sent",
+   "color": "purple",
+   "sortOrder": 12.5,
+   "role": null
+  },
+  {
+   "id": "6fe39e81-898b-4cc5-8f86-1fe7a8d3ed71",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Day 6 · Email 3",
+   "color": "blue",
+   "sortOrder": 8,
+   "role": null
+  },
+  {
+   "id": "706a65eb-7eb7-415e-a564-f939825650b9",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Audit follow-up 2",
+   "color": "blue",
+   "sortOrder": 14,
+   "role": null
+  },
+  {
+   "id": "7856721b-a86c-4128-a550-1e10cd4f5e51",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Day 8 · Email 4",
+   "color": "blue",
+   "sortOrder": 11,
+   "role": null
+  },
+  {
+   "id": "7927d7b2-70c4-435e-9bec-67a265368746",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Audit sent",
+   "color": "purple",
+   "sortOrder": 11,
+   "role": null
+  },
+  {
+   "id": "7e0c8ab6-93bc-4181-b356-b356e86aec00",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Day 6 · Email 3",
+   "color": "blue",
+   "sortOrder": 9,
+   "role": null
+  },
+  {
+   "id": "843ae584-bfd6-4e7f-8381-3909bb67bfdf",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Day 5 · Instagram 2",
+   "color": "blue",
+   "sortOrder": 8,
+   "role": null
+  },
+  {
+   "id": "8c80284b-a6c9-429a-9ea2-f51d9a48d6ba",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Audit sent",
+   "color": "purple",
+   "sortOrder": 13,
+   "role": null
+  },
+  {
+   "id": "97103eeb-9958-42e4-b0ba-f1fca89b1a5c",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Parked for later",
+   "color": "gray",
+   "sortOrder": 15,
+   "role": "parked"
+  },
+  {
+   "id": "9bda1fa5-196a-4871-b664-318960188395",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Dream list",
+   "color": "default",
+   "sortOrder": 1,
+   "role": null
+  },
+  {
+   "id": "9cfa1644-718b-4165-90c2-33c56bc3f7d6",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Ready to reach out",
+   "color": "cyan",
+   "sortOrder": 2,
+   "role": null
+  },
+  {
+   "id": "a9e613ad-54e7-4900-af5e-945110888217",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Dead",
+   "color": "red",
+   "sortOrder": 19,
+   "role": null
+  },
+  {
+   "id": "ab1286e0-cf48-44a5-9611-d0b4b66d9059",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Audit follow-up 3",
+   "color": "blue",
+   "sortOrder": 14.5,
+   "role": null
+  },
+  {
+   "id": "ac41566e-e651-4fa8-a525-4d06129850ef",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Audit follow-up 3",
+   "color": "blue",
+   "sortOrder": 16,
+   "role": null
+  },
+  {
+   "id": "ae050a92-9b5e-4c3d-9fa4-4f33dbea4d7a",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Day 4 · LinkedIn 1",
+   "color": "blue",
+   "sortOrder": 6,
+   "role": null
+  },
+  {
+   "id": "b054929a-1081-4c4d-ac38-96ea1f064006",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Ready to reach out",
+   "color": "cyan",
+   "sortOrder": 3,
+   "role": null
+  },
+  {
+   "id": "b05fdf71-0dc3-4953-b258-bc2a7691f1eb",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Day 2 · Instagram 1",
+   "color": "blue",
+   "sortOrder": 5,
+   "role": null
+  },
+  {
+   "id": "b1d90b7a-35ae-42eb-b5dc-34cd1ff7902d",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Day 7",
+   "color": "blue",
+   "sortOrder": 9,
+   "role": null
+  },
+  {
+   "id": "b21ce87e-8fe9-485f-9e98-073281f37eaf",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Day 6 · Email 3",
+   "color": "blue",
+   "sortOrder": 8,
+   "role": null
+  },
+  {
+   "id": "b5d562e0-73f2-46a4-a5fe-7cdb2c8057a9",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Audit follow-up 2",
+   "color": "blue",
+   "sortOrder": 15,
+   "role": null
+  },
+  {
+   "id": "c41f8bcf-3de7-488c-8be8-fc391c28160d",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Day 2 · Instagram DM 1",
+   "color": "blue",
+   "sortOrder": 4,
+   "role": null
+  },
+  {
+   "id": "c46b8f0d-0363-4806-af25-8781f419434d",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Day 5 · Instagram DM 2",
+   "color": "blue",
+   "sortOrder": 7,
+   "role": null
+  },
+  {
+   "id": "c4bd3601-edaf-4d0e-9ad7-cec24200df85",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Parked for later",
+   "color": "gray",
+   "sortOrder": 14,
+   "role": "parked"
+  },
+  {
+   "id": "cbc0d2f7-462c-4f5d-8a94-7b0591a1f184",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Replied",
+   "color": "green",
+   "sortOrder": 12,
+   "role": "replied"
+  },
+  {
+   "id": "cfc79108-f56f-4280-9252-7a0d2baaa7c6",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Day 8 · Email 4",
+   "color": "blue",
+   "sortOrder": 11,
+   "role": null
+  },
+  {
+   "id": "cfca06fb-faf7-4a56-9462-5414228bb495",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Day 4 · LinkedIn DM",
+   "color": "blue",
+   "sortOrder": 7,
+   "role": null
+  },
+  {
+   "id": "d10838b6-2131-4512-aa0f-2fc61b829e13",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Ready to reach out",
+   "color": "cyan",
+   "sortOrder": 2,
+   "role": null
+  },
+  {
+   "id": "d29d8530-c751-4596-baa5-b6af83d676d7",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Day 4 · LinkedIn 1",
+   "color": "blue",
+   "sortOrder": 6,
+   "role": null
+  },
+  {
+   "id": "d3ed77ec-41c0-4ed2-ac31-37815cd16947",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Write-up done",
+   "color": "purple",
+   "sortOrder": 2,
+   "role": null
+  },
+  {
+   "id": "d5d15a19-11c1-4a84-a81b-e055fc3d688e",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Stage 1",
+   "color": "default",
+   "sortOrder": 1,
+   "role": null
+  },
+  {
+   "id": "db59f5c5-742e-45b1-9da9-8e026e91a92d",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Day 3 · Email 2",
+   "color": "blue",
+   "sortOrder": 6,
+   "role": null
+  },
+  {
+   "id": "dc7c96eb-7f23-4879-85b9-f00acab38bd8",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Audit follow-up 1",
+   "color": "blue",
+   "sortOrder": 14,
+   "role": null
+  },
+  {
+   "id": "df41a010-e117-48b6-b40d-5c7cd1068398",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Dead",
+   "color": "red",
+   "sortOrder": 15,
+   "role": null
+  },
+  {
+   "id": "e3fae602-db39-4602-965c-f537fc1821ea",
+   "boardId": "a02924a3-ee47-4c96-8c3c-df6f863ca3bf",
+   "name": "Leads",
+   "color": "gray",
+   "sortOrder": 1,
+   "role": null
+  },
+  {
+   "id": "e4ee475e-26dd-4dc6-baf3-384d806ad8da",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Call booked",
+   "color": "green",
+   "sortOrder": 13,
+   "role": null
+  },
+  {
+   "id": "f2dcb245-9d84-4440-a9cf-0c8b58f2554e",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Parked for later",
+   "color": "gray",
+   "sortOrder": 14,
+   "role": "parked"
+  },
+  {
+   "id": "f48f17bc-2069-4c9c-a89d-fb0c6ed5cdb1",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Replied",
+   "color": "green",
+   "sortOrder": 12,
+   "role": "replied"
+  },
+  {
+   "id": "f55ac219-2fd3-43e9-ba07-f231826faaff",
+   "boardId": "066a1515-ad59-4747-adb7-4b31348a4d8d",
+   "name": "Dead",
+   "color": "red",
+   "sortOrder": 2,
+   "role": null
+  },
+  {
+   "id": "f9435669-9572-43a5-9aee-99f22052f7d5",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Day 3 · Email 2",
+   "color": "blue",
+   "sortOrder": 5,
+   "role": null
+  }
+ ],
+ "fields": [
+  {
+   "id": "12e0606b-2455-479d-8450-dee25c8ff1fa",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Newsletter",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 7
+  },
+  {
+   "id": "138914ce-2a8b-45c5-8590-eb2b728f3c96",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Trailer",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 1
+  },
+  {
+   "id": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Industry",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 8
+  },
+  {
+   "id": "268ac350-e804-4b82-9ae6-9601804e265f",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Opener",
+   "kind": "select",
+   "onCard": true,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 5
+  },
+  {
+   "id": "28832ce4-1489-4ac9-98c4-15fa136ab55f",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Version",
+   "kind": "select",
+   "onCard": true,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 5
+  },
+  {
+   "id": "2fcfd333-f159-4192-b61e-a2c929f3c0c1",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Trailer",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 1
+  },
+  {
+   "id": "331d8947-6f39-4586-b367-aaaae4d22333",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "To check",
+   "kind": "text",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 9
+  },
+  {
+   "id": "35c6fdc2-757c-4f65-b248-04e737aff95c",
+   "boardId": "a02924a3-ee47-4c96-8c3c-df6f863ca3bf",
+   "name": "Links",
+   "kind": "links",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 2
+  },
+  {
+   "id": "3d1c83ed-3ee5-40e8-9e6c-1b0d7709b346",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Followers",
+   "kind": "text",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 3
+  },
+  {
+   "id": "3f92e111-aa84-4ebc-b2cb-7b40ff4b8d99",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Newsletter",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 7
+  },
+  {
+   "id": "3fabba16-81a1-4ae0-b05e-723bfcf2608c",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Country",
+   "kind": "select",
+   "onCard": true,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 9
+  },
+  {
+   "id": "47e8c67f-6025-47b6-845e-2b9e6ced0569",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Typical views",
+   "kind": "text",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 4
+  },
+  {
+   "id": "4e169d48-223c-4b76-8d60-358886fb3938",
+   "boardId": "066a1515-ad59-4747-adb7-4b31348a4d8d",
+   "name": "Tags",
+   "kind": "multi",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 3
+  },
+  {
+   "id": "50664e34-a705-4b33-a9af-f9afcd59df34",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Links",
+   "kind": "links",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 2
+  },
+  {
+   "id": "5d80ce31-271f-477c-839e-458724dfb664",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Community capture",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 2
+  },
+  {
+   "id": "70210568-6da8-4481-82d6-994b5a7f7f40",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Meme board",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 6
+  },
+  {
+   "id": "71473fa6-b7c0-4b29-aca9-82d2553f98be",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Community capture",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 2
+  },
+  {
+   "id": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Country",
+   "kind": "select",
+   "onCard": true,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 9
+  },
+  {
+   "id": "777a62d9-fcba-4b02-89de-b5d574b21059",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "To check",
+   "kind": "multi",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 8
+  },
+  {
+   "id": "79da0a01-fbec-483f-bb97-558740ff2355",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Podcast cadence",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 4
+  },
+  {
+   "id": "79f82dfd-36e8-466d-a5e4-10f8ba2fcf98",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Contacts",
+   "kind": "contacts",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 1
+  },
+  {
+   "id": "7b65471a-6ea2-4a92-81d6-03921fa3b2c0",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Contacts",
+   "kind": "contacts",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 5
+  },
+  {
+   "id": "89cf0242-0240-41c6-9e22-23d28440db1a",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Meme board",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 6
+  },
+  {
+   "id": "8af8f6f7-e4ee-4627-9ad7-a7aaecb24c97",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Contacts",
+   "kind": "contacts",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 1
+  },
+  {
+   "id": "8ffa52f1-0a69-4e2f-bf44-92d931189832",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Usual views",
+   "kind": "text",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 4
+  },
+  {
+   "id": "90e49950-dd5f-40a7-8830-a7a5ab75a8ad",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Podcast cadence",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 4
+  },
+  {
+   "id": "91366719-d4d8-4e3a-ba02-0fd7cd0489d6",
+   "boardId": "a02924a3-ee47-4c96-8c3c-df6f863ca3bf",
+   "name": "Tags",
+   "kind": "multi",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 3
+  },
+  {
+   "id": "98a5010d-b05c-4567-9d1a-6ea6b7144849",
+   "boardId": "a02924a3-ee47-4c96-8c3c-df6f863ca3bf",
+   "name": "Contacts",
+   "kind": "contacts",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 1
+  },
+  {
+   "id": "9e6056c7-006a-47d4-aec9-630188b0c775",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Short-form quantity",
+   "kind": "count",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 3
+  },
+  {
+   "id": "a8437c72-119c-4d4b-bb40-370b35f8768c",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Links",
+   "kind": "links",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 2
+  },
+  {
+   "id": "ae9ae6a0-f7d6-4ab0-bc61-d45d72fc502e",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Podcast links",
+   "kind": "links",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 6
+  },
+  {
+   "id": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Country",
+   "kind": "select",
+   "onCard": true,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 7
+  },
+  {
+   "id": "c0aa170d-d105-4e02-ae39-fc3c1d2d4298",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Bio",
+   "kind": "text",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 8
+  },
+  {
+   "id": "c693338e-a9d2-410e-976a-b081ea26616e",
+   "boardId": "756ec585-1825-47f2-9eff-c6ae5e8361e0",
+   "name": "Subscribers",
+   "kind": "text",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 3
+  },
+  {
+   "id": "d3226ac2-9d2e-442e-a6fd-6db61ad0f984",
+   "boardId": "066a1515-ad59-4747-adb7-4b31348a4d8d",
+   "name": "Links",
+   "kind": "links",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 2
+  },
+  {
+   "id": "e1cb02b4-0cfc-4be4-90f9-3a48d891352f",
+   "boardId": "066a1515-ad59-4747-adb7-4b31348a4d8d",
+   "name": "Contacts",
+   "kind": "contacts",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 1
+  },
+  {
+   "id": "e963b9c7-cbd4-4dc3-aef9-5bc254b6d479",
+   "boardId": "6c1aea60-7bdf-4f84-b6e9-94d8957fa601",
+   "name": "Country",
+   "kind": "select",
+   "onCard": true,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 7
+  },
+  {
+   "id": "eae144ac-1321-430f-a1b7-66202d95f383",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Contacts",
+   "kind": "contacts",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 5
+  },
+  {
+   "id": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "boardId": "135c9756-2278-4e7d-bcc7-3799b3e06dc1",
+   "name": "Industry",
+   "kind": "select",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 8
+  },
+  {
+   "id": "efb72bdc-e915-41f9-a43e-66f88ef57350",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Podcast links",
+   "kind": "links",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": false,
+   "sortOrder": 6
+  },
+  {
+   "id": "fc97f8cd-df62-480e-8237-068f50453f33",
+   "boardId": "95613a85-69f3-4668-84e5-7fedb8082f81",
+   "name": "Short-form quantity",
+   "kind": "count",
+   "onCard": false,
+   "pins": [
+    "channel"
+   ],
+   "required": true,
+   "sortOrder": 3
+  }
+ ],
+ "options": [
+  {
+   "id": "0073e4dc-3adf-44ee-af5d-9be0181b4045",
+   "fieldId": "4e169d48-223c-4b76-8d60-358886fb3938",
+   "name": "Amplifier",
+   "color": "green",
+   "sortOrder": 2
+  },
+  {
+   "id": "07ee103f-2646-4b58-9461-4800d8276302",
+   "fieldId": "268ac350-e804-4b82-9ae6-9601804e265f",
+   "name": "D1 · Old hit still on top",
+   "color": "green",
+   "sortOrder": 1
+  },
+  {
+   "id": "0841dd01-0e0e-4799-ae8d-ca8664484b2d",
+   "fieldId": "79da0a01-fbec-483f-bb97-558740ff2355",
+   "name": "4 episodes a month",
+   "color": "default",
+   "sortOrder": 2
+  },
+  {
+   "id": "09bda128-4cef-4d17-b8e1-ec60a1d1f079",
+   "fieldId": "71473fa6-b7c0-4b29-aca9-82d2553f98be",
+   "name": "Yes",
+   "color": "orange",
+   "sortOrder": 1
+  },
+  {
+   "id": "0c92ca97-ab2d-49d3-89e0-92bb7ebc96d1",
+   "fieldId": "3fabba16-81a1-4ae0-b05e-723bfcf2608c",
+   "name": "USA",
+   "color": "gray",
+   "sortOrder": 1
+  },
+  {
+   "id": "0eaeb18c-896c-4feb-9edd-a20f293aa6db",
+   "fieldId": "3fabba16-81a1-4ae0-b05e-723bfcf2608c",
+   "name": "UAE",
+   "color": "blue",
+   "sortOrder": 6
+  },
+  {
+   "id": "0ec72fd2-6c1c-4aa6-8c11-cece6315296d",
+   "fieldId": "90e49950-dd5f-40a7-8830-a7a5ab75a8ad",
+   "name": "Around 2 episodes a month",
+   "color": "brown",
+   "sortOrder": 4
+  },
+  {
+   "id": "15d83d82-00e0-415a-95ce-9ac7e9a8abe3",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Austria",
+   "color": "cyan",
+   "sortOrder": 7
+  },
+  {
+   "id": "187a8c8e-d94f-46c2-8af8-dd13bc25ba9a",
+   "fieldId": "268ac350-e804-4b82-9ae6-9601804e265f",
+   "name": "D6 · Steady poster",
+   "color": "yellow",
+   "sortOrder": 6
+  },
+  {
+   "id": "198bb4e2-5b52-4605-94e7-47bd551e7d93",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Coaching",
+   "color": "yellow",
+   "sortOrder": 4
+  },
+  {
+   "id": "1fe4e11f-5ddd-431d-b258-ff97d1508073",
+   "fieldId": "5d80ce31-271f-477c-839e-458724dfb664",
+   "name": "Yes",
+   "color": "orange",
+   "sortOrder": 1
+  },
+  {
+   "id": "222988a5-5f71-49da-9315-cb9614ba4cd7",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "UAE",
+   "color": "green",
+   "sortOrder": 3
+  },
+  {
+   "id": "2444215b-90bd-4bb2-9689-10c01849f8de",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Coaching",
+   "color": "yellow",
+   "sortOrder": 4
+  },
+  {
+   "id": "258e14ba-d8fe-4331-999b-5697e2f3f587",
+   "fieldId": "79da0a01-fbec-483f-bb97-558740ff2355",
+   "name": "Less than 2 episodes a month",
+   "color": "red",
+   "sortOrder": 5
+  },
+  {
+   "id": "2789ac08-3e7d-4187-856e-d83d48969250",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "South Korea",
+   "color": "brown",
+   "sortOrder": 12
+  },
+  {
+   "id": "27fdfc2a-88f1-4e84-897e-a7635f4dc364",
+   "fieldId": "3f92e111-aa84-4ebc-b2cb-7b40ff4b8d99",
+   "name": "Yes",
+   "color": "red",
+   "sortOrder": 1
+  },
+  {
+   "id": "29c9c328-2ab1-4248-aba3-0f217b3075ad",
+   "fieldId": "268ac350-e804-4b82-9ae6-9601804e265f",
+   "name": "D4 · Shorts beat long videos",
+   "color": "pink",
+   "sortOrder": 4
+  },
+  {
+   "id": "2b70068a-8dd1-43f0-a9a5-64432a692881",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Energy",
+   "color": "green",
+   "sortOrder": 14
+  },
+  {
+   "id": "2e2f77ce-ef30-48c9-8693-1ba7f2e1d72a",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "Taiwan",
+   "color": "blue",
+   "sortOrder": 6
+  },
+  {
+   "id": "2e849ba4-4fdd-4994-8b4d-85478bfe12ee",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "VC",
+   "color": "pink",
+   "sortOrder": 8
+  },
+  {
+   "id": "2ed1b221-3139-4efb-81c7-c3a816670bc7",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Construction",
+   "color": "blue",
+   "sortOrder": 15
+  },
+  {
+   "id": "2f3b73b1-6e17-4f3f-b8e2-4db120e91ae5",
+   "fieldId": "3fabba16-81a1-4ae0-b05e-723bfcf2608c",
+   "name": "Ireland",
+   "color": "brown",
+   "sortOrder": 2
+  },
+  {
+   "id": "2fe3d1c3-c1d6-4698-aea2-69c2344cd981",
+   "fieldId": "28832ce4-1489-4ac9-98c4-15fa136ab55f",
+   "name": "B · Capture in place",
+   "color": "blue",
+   "sortOrder": 2
+  },
+  {
+   "id": "3488f13f-994e-41ec-9638-7d11dc13ecec",
+   "fieldId": "e963b9c7-cbd4-4dc3-aef9-5bc254b6d479",
+   "name": "USA",
+   "color": "blue",
+   "sortOrder": 1
+  },
+  {
+   "id": "34c5be18-8dd3-4ade-8e7c-949a78fec344",
+   "fieldId": "70210568-6da8-4481-82d6-994b5a7f7f40",
+   "name": "2",
+   "color": "purple",
+   "sortOrder": 2
+  },
+  {
+   "id": "37439216-1cdd-4d41-95f9-9a720cd6931d",
+   "fieldId": "5d80ce31-271f-477c-839e-458724dfb664",
+   "name": "No",
+   "color": "green",
+   "sortOrder": 2
+  },
+  {
+   "id": "3cfdf5c1-3687-4946-8952-e715d75aa8fa",
+   "fieldId": "79da0a01-fbec-483f-bb97-558740ff2355",
+   "name": "More than 5 episodes a month",
+   "color": "green",
+   "sortOrder": 1
+  },
+  {
+   "id": "3d48aa08-6ee5-494b-9bf7-82b57de6fe47",
+   "fieldId": "12e0606b-2455-479d-8450-dee25c8ff1fa",
+   "name": "No but there is an email capture",
+   "color": "brown",
+   "sortOrder": 3
+  },
+  {
+   "id": "42d015b8-6f46-485b-95d5-cc069ed66681",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "UK",
+   "color": "yellow",
+   "sortOrder": 4
+  },
+  {
+   "id": "4afd3055-d66d-4e45-8969-a45808a11440",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Mexico",
+   "color": "yellow",
+   "sortOrder": 4
+  },
+  {
+   "id": "4c280851-c629-4aba-9552-6ee8a694d0df",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Tech",
+   "color": "blue",
+   "sortOrder": 6
+  },
+  {
+   "id": "53995693-b3a0-4800-b497-6a14514f4480",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "Canada",
+   "color": "orange",
+   "sortOrder": 3
+  },
+  {
+   "id": "55af248f-94f7-4438-8da1-a6e2a209814f",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Türkiye",
+   "color": "red",
+   "sortOrder": 10
+  },
+  {
+   "id": "55d18da3-42f1-4432-8c18-64fc29875aad",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "USA",
+   "color": "gray",
+   "sortOrder": 1
+  },
+  {
+   "id": "58a82689-fed0-4b8a-945b-797faa98e924",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Real Estate",
+   "color": "gray",
+   "sortOrder": 1
+  },
+  {
+   "id": "5abb3653-97f5-4ba5-afb6-68af8215ae2a",
+   "fieldId": "91366719-d4d8-4e3a-ba02-0fd7cd0489d6",
+   "name": "Amplifier",
+   "color": "green",
+   "sortOrder": 2
+  },
+  {
+   "id": "5b0151fc-c960-4623-8a9f-26eeb374cd09",
+   "fieldId": "777a62d9-fcba-4b02-89de-b5d574b21059",
+   "name": "Hand-written opener",
+   "color": "blue",
+   "sortOrder": 5
+  },
+  {
+   "id": "5b987a9c-80d9-4460-bdfc-bf9a8568ace3",
+   "fieldId": "268ac350-e804-4b82-9ae6-9601804e265f",
+   "name": "D7 · Gone quiet",
+   "color": "gray",
+   "sortOrder": 7
+  },
+  {
+   "id": "5c0f9214-289e-4ac2-868a-33bf924cb738",
+   "fieldId": "e963b9c7-cbd4-4dc3-aef9-5bc254b6d479",
+   "name": "UAE",
+   "color": "green",
+   "sortOrder": 3
+  },
+  {
+   "id": "5d9f7093-d24c-4a93-a6f2-1fe949d39b7f",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "USA",
+   "color": "blue",
+   "sortOrder": 1
+  },
+  {
+   "id": "62035f36-b509-4c0f-8fcd-4fdff0c1d922",
+   "fieldId": "70210568-6da8-4481-82d6-994b5a7f7f40",
+   "name": "3",
+   "color": "pink",
+   "sortOrder": 3
+  },
+  {
+   "id": "649a72b6-f839-4c41-8d5a-3a1dfad93f90",
+   "fieldId": "12e0606b-2455-479d-8450-dee25c8ff1fa",
+   "name": "Yes",
+   "color": "red",
+   "sortOrder": 1
+  },
+  {
+   "id": "64c0a258-504b-4d2f-93de-8f679e428c0c",
+   "fieldId": "28832ce4-1489-4ac9-98c4-15fa136ab55f",
+   "name": "No data yet",
+   "color": "gray",
+   "sortOrder": 4
+  },
+  {
+   "id": "65af2833-2529-494f-a866-1c362293851d",
+   "fieldId": "e963b9c7-cbd4-4dc3-aef9-5bc254b6d479",
+   "name": "UK",
+   "color": "red",
+   "sortOrder": 2
+  },
+  {
+   "id": "666d880c-5543-42a3-8d90-1bff0bc5d9bf",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Consulting",
+   "color": "purple",
+   "sortOrder": 7
+  },
+  {
+   "id": "682967ed-0535-4834-9e10-47f674e74a64",
+   "fieldId": "777a62d9-fcba-4b02-89de-b5d574b21059",
+   "name": "Check fit: not aesthetics",
+   "color": "orange",
+   "sortOrder": 4
+  },
+  {
+   "id": "6cc627b8-6258-4936-b869-f61c98a1ce46",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Canada",
+   "color": "gray",
+   "sortOrder": 11
+  },
+  {
+   "id": "6f16b9ae-9dd5-4532-9a80-d57fd772b550",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "SAAS",
+   "color": "green",
+   "sortOrder": 5
+  },
+  {
+   "id": "6f8579fa-0dc9-4534-a1b7-04c22022ab94",
+   "fieldId": "4e169d48-223c-4b76-8d60-358886fb3938",
+   "name": "Core",
+   "color": "yellow",
+   "sortOrder": 1
+  },
+  {
+   "id": "70289dc7-13d4-467d-b8e9-8065173f8143",
+   "fieldId": "28832ce4-1489-4ac9-98c4-15fa136ab55f",
+   "name": "A · A reel took off",
+   "color": "green",
+   "sortOrder": 1
+  },
+  {
+   "id": "709b6538-031a-49f2-9177-fc896e079e83",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Health Care",
+   "color": "brown",
+   "sortOrder": 11
+  },
+  {
+   "id": "718ab7a9-2ff3-4102-a7b5-8ac41ed9f261",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Malaysia",
+   "color": "green",
+   "sortOrder": 5
+  },
+  {
+   "id": "71e7ed14-045a-4b81-b47d-bf2b1505a814",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Brazil",
+   "color": "orange",
+   "sortOrder": 13
+  },
+  {
+   "id": "74478311-c03b-468e-aeba-bdca8370c245",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "HR",
+   "color": "yellow",
+   "sortOrder": 13
+  },
+  {
+   "id": "75be89aa-6fca-425e-8746-c251f0238e5d",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Pakistan",
+   "color": "blue",
+   "sortOrder": 6
+  },
+  {
+   "id": "78873d72-d689-4d9d-a6bf-c3d4c2b08e3e",
+   "fieldId": "2fcfd333-f159-4192-b61e-a2c929f3c0c1",
+   "name": "Yes",
+   "color": "blue",
+   "sortOrder": 1
+  },
+  {
+   "id": "7afc666d-4fa1-44b0-a80d-936582d365b9",
+   "fieldId": "138914ce-2a8b-45c5-8590-eb2b728f3c96",
+   "name": "Yes [ Average ]",
+   "color": "pink",
+   "sortOrder": 2
+  },
+  {
+   "id": "7b1649e8-221c-494d-888a-12d3c3778de8",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "Germany",
+   "color": "purple",
+   "sortOrder": 8
+  },
+  {
+   "id": "7d1f0599-f714-462a-b305-6504200d43a4",
+   "fieldId": "3f92e111-aa84-4ebc-b2cb-7b40ff4b8d99",
+   "name": "No",
+   "color": "green",
+   "sortOrder": 2
+  },
+  {
+   "id": "7ef27c38-311f-4c8c-b0c1-3a93206f9e73",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "AI",
+   "color": "orange",
+   "sortOrder": 12
+  },
+  {
+   "id": "7fbcd31a-3fc0-4206-ab2d-0989aa3dcc46",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Agency",
+   "color": "red",
+   "sortOrder": 9
+  },
+  {
+   "id": "86796109-f9fb-4972-9da0-386bb4a1098a",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "South Africa",
+   "color": "red",
+   "sortOrder": 10
+  },
+  {
+   "id": "8788a71a-773f-4d62-a2c0-2bed1a47adfd",
+   "fieldId": "268ac350-e804-4b82-9ae6-9601804e265f",
+   "name": "D2 · View swing",
+   "color": "blue",
+   "sortOrder": 2
+  },
+  {
+   "id": "87f66e3a-e31c-4c91-b43c-11b4562a5390",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "SAAS",
+   "color": "green",
+   "sortOrder": 5
+  },
+  {
+   "id": "87f87f8d-d6f7-40a7-a3a3-f794cf5df6e7",
+   "fieldId": "90e49950-dd5f-40a7-8830-a7a5ab75a8ad",
+   "name": "More than 5 episodes a month",
+   "color": "green",
+   "sortOrder": 1
+  },
+  {
+   "id": "8c33e8eb-f3ca-44aa-ad2c-3b0208300d44",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Tech",
+   "color": "blue",
+   "sortOrder": 6
+  },
+  {
+   "id": "8dae856f-e521-4b18-9c1d-4cfe86993090",
+   "fieldId": "777a62d9-fcba-4b02-89de-b5d574b21059",
+   "name": "Check description",
+   "color": "orange",
+   "sortOrder": 2
+  },
+  {
+   "id": "9247b7a9-3bbc-4b74-b68f-36a559313919",
+   "fieldId": "70210568-6da8-4481-82d6-994b5a7f7f40",
+   "name": "1",
+   "color": "blue",
+   "sortOrder": 1
+  },
+  {
+   "id": "92e9b57f-c6b8-41da-9720-b8d9d11c0261",
+   "fieldId": "28832ce4-1489-4ac9-98c4-15fa136ab55f",
+   "name": "C · No reel took off",
+   "color": "purple",
+   "sortOrder": 3
+  },
+  {
+   "id": "95031bc6-9556-4076-afb9-f5db88de81e7",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "India",
+   "color": "gray",
+   "sortOrder": 11
+  },
+  {
+   "id": "96c7e7fb-5c3e-4ffc-8dfd-2eb52ea97309",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Consulting",
+   "color": "purple",
+   "sortOrder": 7
+  },
+  {
+   "id": "9748cb87-f85b-45ca-b727-ddcc6ca87e61",
+   "fieldId": "71473fa6-b7c0-4b29-aca9-82d2553f98be",
+   "name": "No",
+   "color": "green",
+   "sortOrder": 2
+  },
+  {
+   "id": "9848edb2-52cb-481b-8938-cf18743971e1",
+   "fieldId": "268ac350-e804-4b82-9ae6-9601804e265f",
+   "name": "D3 · Real hit",
+   "color": "purple",
+   "sortOrder": 3
+  },
+  {
+   "id": "9b5d5b2b-c563-4b04-a45c-ab6143361724",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "B2B Agency",
+   "color": "gray",
+   "sortOrder": 10
+  },
+  {
+   "id": "9d351fcb-7233-4051-856e-7626b8192e2c",
+   "fieldId": "79da0a01-fbec-483f-bb97-558740ff2355",
+   "name": "2-3 episodes a month",
+   "color": "purple",
+   "sortOrder": 3
+  },
+  {
+   "id": "9d5afc22-3d18-4b3c-b07c-e571580ee324",
+   "fieldId": "90e49950-dd5f-40a7-8830-a7a5ab75a8ad",
+   "name": "2-3 episodes a month",
+   "color": "purple",
+   "sortOrder": 3
+  },
+  {
+   "id": "9fa76ef7-ed51-44a9-a55b-23620723bfee",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "Finland",
+   "color": "cyan",
+   "sortOrder": 7
+  },
+  {
+   "id": "a07bc324-ea81-4011-a97e-b876d39a1f5d",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Recruitment",
+   "color": "brown",
+   "sortOrder": 2
+  },
+  {
+   "id": "a2ead7d5-9e6a-4c2a-9b5b-25255dcec2d1",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Recruitment",
+   "color": "brown",
+   "sortOrder": 2
+  },
+  {
+   "id": "a31df4c4-2f15-40d9-b442-9447cf10445f",
+   "fieldId": "777a62d9-fcba-4b02-89de-b5d574b21059",
+   "name": "Find first name",
+   "color": "red",
+   "sortOrder": 1
+  },
+  {
+   "id": "a543945d-6a76-4bb1-9121-548d4ec58dd8",
+   "fieldId": "12e0606b-2455-479d-8450-dee25c8ff1fa",
+   "name": "No",
+   "color": "green",
+   "sortOrder": 2
+  },
+  {
+   "id": "a93639e6-b20f-4484-b060-d275fd83ecfb",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Energy",
+   "color": "green",
+   "sortOrder": 14
+  },
+  {
+   "id": "aa6addac-c9b8-414b-b200-7aa1ea010547",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "HR",
+   "color": "yellow",
+   "sortOrder": 13
+  },
+  {
+   "id": "aed5645e-19cc-4c44-828a-7eac4e8dd468",
+   "fieldId": "3fabba16-81a1-4ae0-b05e-723bfcf2608c",
+   "name": "Norway",
+   "color": "green",
+   "sortOrder": 5
+  },
+  {
+   "id": "aef6bb20-37d1-46ca-9293-024938da4a3b",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "UAE",
+   "color": "pink",
+   "sortOrder": 9
+  },
+  {
+   "id": "b4a3265a-e4c6-4aed-bb41-88cf1549c44d",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "Netherlands",
+   "color": "green",
+   "sortOrder": 5
+  },
+  {
+   "id": "b5ef149b-fe09-42ce-9b42-e34f2a120774",
+   "fieldId": "138914ce-2a8b-45c5-8590-eb2b728f3c96",
+   "name": "Yes",
+   "color": "blue",
+   "sortOrder": 1
+  },
+  {
+   "id": "b7061a79-c850-4844-9a74-b6b9ae53968b",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Finance",
+   "color": "orange",
+   "sortOrder": 3
+  },
+  {
+   "id": "bce1d7ff-e0f6-4adc-b109-2efd29f51f17",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Health Care",
+   "color": "brown",
+   "sortOrder": 11
+  },
+  {
+   "id": "c77c12a0-11ca-4881-95cf-67e9df9fe7ee",
+   "fieldId": "89cf0242-0240-41c6-9e22-23d28440db1a",
+   "name": "3",
+   "color": "pink",
+   "sortOrder": 3
+  },
+  {
+   "id": "c77cce6d-9e87-4ac1-bced-f901393e15d4",
+   "fieldId": "3fabba16-81a1-4ae0-b05e-723bfcf2608c",
+   "name": "UK",
+   "color": "yellow",
+   "sortOrder": 4
+  },
+  {
+   "id": "c847ce86-238b-4166-94e6-e54109238e56",
+   "fieldId": "89cf0242-0240-41c6-9e22-23d28440db1a",
+   "name": "1",
+   "color": "blue",
+   "sortOrder": 1
+  },
+  {
+   "id": "c96505fa-d27b-498b-b7db-4c1994280351",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Italy",
+   "color": "yellow",
+   "sortOrder": 14
+  },
+  {
+   "id": "c995b312-acca-40ff-81fb-910c92a6d775",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Agency",
+   "color": "red",
+   "sortOrder": 9
+  },
+  {
+   "id": "cb6e4ca6-982d-47c4-aa1b-6c8cb512d8ef",
+   "fieldId": "90e49950-dd5f-40a7-8830-a7a5ab75a8ad",
+   "name": "Less than 2 episodes a month",
+   "color": "red",
+   "sortOrder": 5
+  },
+  {
+   "id": "cd9d3670-ae3b-4dc5-a810-f615b3ae61ef",
+   "fieldId": "3f92e111-aa84-4ebc-b2cb-7b40ff4b8d99",
+   "name": "No but there is an email capture",
+   "color": "brown",
+   "sortOrder": 3
+  },
+  {
+   "id": "ce8bc18a-fd5d-491c-8139-8318da61a1a3",
+   "fieldId": "79da0a01-fbec-483f-bb97-558740ff2355",
+   "name": "Around 2 episodes a month",
+   "color": "brown",
+   "sortOrder": 4
+  },
+  {
+   "id": "d0f78b9f-559e-4ff4-9b16-fcb85e74191d",
+   "fieldId": "7747a060-964f-4e19-bc30-a770ef72357b",
+   "name": "Australia",
+   "color": "brown",
+   "sortOrder": 2
+  },
+  {
+   "id": "d2411a83-e2bf-4373-b5a0-08de0adbf116",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Colombia",
+   "color": "purple",
+   "sortOrder": 8
+  },
+  {
+   "id": "d8e3e342-a10f-46b7-86bd-5fb5e359a932",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "Australia",
+   "color": "pink",
+   "sortOrder": 9
+  },
+  {
+   "id": "dc6e95b9-34e9-4fba-9b14-c649bc5be97a",
+   "fieldId": "2fcfd333-f159-4192-b61e-a2c929f3c0c1",
+   "name": "Yes [ Average ]",
+   "color": "pink",
+   "sortOrder": 2
+  },
+  {
+   "id": "e217ed3d-f68a-4d2e-83d9-4dbb77235ae6",
+   "fieldId": "89cf0242-0240-41c6-9e22-23d28440db1a",
+   "name": "2",
+   "color": "purple",
+   "sortOrder": 2
+  },
+  {
+   "id": "e2265dc8-9144-4bbc-9752-3aec02a9a9f8",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Finance",
+   "color": "orange",
+   "sortOrder": 3
+  },
+  {
+   "id": "e24bee57-f1f1-4551-b728-ba01a6f85853",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "Construction",
+   "color": "blue",
+   "sortOrder": 15
+  },
+  {
+   "id": "e45d2695-4cdf-4444-9a85-b884930af3ae",
+   "fieldId": "3fabba16-81a1-4ae0-b05e-723bfcf2608c",
+   "name": "Australia",
+   "color": "orange",
+   "sortOrder": 3
+  },
+  {
+   "id": "e62ff60e-ce9c-4eff-8a98-6083946094ac",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "B2B Agency",
+   "color": "gray",
+   "sortOrder": 10
+  },
+  {
+   "id": "e6ce82d4-6b85-4338-b6fc-3ec2f6b19aef",
+   "fieldId": "bd86e2ed-839d-40bd-93d8-0f66e1c6093e",
+   "name": "UK",
+   "color": "red",
+   "sortOrder": 2
+  },
+  {
+   "id": "ebff2a1c-4c13-45e8-a711-9a7cc18fe015",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "Real Estate",
+   "color": "gray",
+   "sortOrder": 1
+  },
+  {
+   "id": "ee693ce0-0532-43bd-a9ed-203e90cbeab9",
+   "fieldId": "90e49950-dd5f-40a7-8830-a7a5ab75a8ad",
+   "name": "4 episodes a month",
+   "color": "default",
+   "sortOrder": 2
+  },
+  {
+   "id": "f18a6494-1102-4717-8a14-504e656ca139",
+   "fieldId": "18df22f6-0fa4-4b89-9202-06e3a3b87c15",
+   "name": "AI",
+   "color": "orange",
+   "sortOrder": 12
+  },
+  {
+   "id": "f1a2fd6f-dce3-4c30-abf9-46b2777d0e86",
+   "fieldId": "91366719-d4d8-4e3a-ba02-0fd7cd0489d6",
+   "name": "Core",
+   "color": "yellow",
+   "sortOrder": 1
+  },
+  {
+   "id": "f62d5210-0a03-410d-9db6-9a869955c221",
+   "fieldId": "ef7d1e0d-1c67-4060-804d-37c8b3e5a4e3",
+   "name": "VC",
+   "color": "pink",
+   "sortOrder": 8
+  },
+  {
+   "id": "f938108f-df85-4b19-919a-efdb3ad6ce26",
+   "fieldId": "138914ce-2a8b-45c5-8590-eb2b728f3c96",
+   "name": "No",
+   "color": "green",
+   "sortOrder": 3
+  },
+  {
+   "id": "f9db5765-d0df-496a-bda2-fe8c8beba7da",
+   "fieldId": "268ac350-e804-4b82-9ae6-9601804e265f",
+   "name": "D5 · New or small channel",
+   "color": "orange",
+   "sortOrder": 5
+  },
+  {
+   "id": "fb82a35c-dbee-4283-8826-1e7369370e18",
+   "fieldId": "777a62d9-fcba-4b02-89de-b5d574b21059",
+   "name": "100K+ subscribers",
+   "color": "yellow",
+   "sortOrder": 3
+  },
+  {
+   "id": "fd737c3f-7b1d-42ee-a332-2592912fafcf",
+   "fieldId": "2fcfd333-f159-4192-b61e-a2c929f3c0c1",
+   "name": "No",
+   "color": "green",
+   "sortOrder": 3
+  }
+ ],
+ "messages": [
+  {
+   "id": "019a56eb-42df-4a0a-96b2-e2c4b5c8f34c",
+   "stageId": "7e0c8ab6-93bc-4181-b356-b356e86aec00",
+   "name": "DAY 6 · EMAIL 3 · WHITEBOARD PHOTO",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "034e0744-208a-4a2c-9d0d-f7ec03c7c5be",
+   "stageId": "706a65eb-7eb7-415e-a564-f939825650b9",
+   "name": "Loom follow-up 2 · LinkedIn",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "05413332-455b-47e4-b788-775a041db14f",
+   "stageId": "504182f9-859b-4b6d-b8b8-6e86604ba474",
+   "name": "DAY 2 · INSTAGRAM 1 · ALREADY OPENED EMAIL 1",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "069fa242-2fb4-4e19-9bfa-d99eaae717d7",
+   "stageId": "843ae584-bfd6-4e7f-8381-3909bb67bfdf",
+   "name": "DAY 5 · INSTAGRAM 2 · STILL SILENT",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "08bddcc8-a1b2-491e-b7e3-feb899fcf516",
+   "stageId": "8c80284b-a6c9-429a-9ea2-f51d9a48d6ba",
+   "name": "Loom · LinkedIn · Message 2",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 4
+  },
+  {
+   "id": "09e80b64-8dee-4d3b-ad74-424b32c7fde6",
+   "stageId": "6f3e0d9f-d6f2-4592-9da7-f181281f711b",
+   "name": "Loom · LinkedIn · Message 2",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 4
+  },
+  {
+   "id": "11b29ff8-336a-4f86-81a3-158e7e0cfd05",
+   "stageId": "03b4b14e-1a7a-42b3-9448-e1d6c5b775e0",
+   "name": "DAY 7 · LinkedIn 3 · STILL SILENT · LAST MESSAGE",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "16094b48-f827-4e1b-a023-d140000677df",
+   "stageId": "ab1286e0-cf48-44a5-9611-d0b4b66d9059",
+   "name": "Loom follow-up 3 · Email",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "18cd84df-7f33-46a1-9c40-fe33445ca0d0",
+   "stageId": "4b5656c2-d5da-4339-8eb8-d2211d1b69c2",
+   "name": "LinkedIn connection note",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "2238af9a-64be-451d-bb9a-28a72cc5b161",
+   "stageId": "ac41566e-e651-4fa8-a525-4d06129850ef",
+   "name": "Loom follow-up 3 · Email",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "247361c3-996b-4e75-a95d-7038b850c5f1",
+   "stageId": "2e646f0c-a127-44e5-8098-b1190fbff96e",
+   "name": "Loom follow-up 1 · LinkedIn · Loom not seen",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "259711d1-3ac7-4d48-bfaa-831e5d785ae1",
+   "stageId": "97103eeb-9958-42e4-b0ba-f1fca89b1a5c",
+   "name": "PARKED · WAITING ON A DATE",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "27b8293c-9ff4-4350-b3ec-7651e6fdbe34",
+   "stageId": "ab1286e0-cf48-44a5-9611-d0b4b66d9059",
+   "name": "Loom follow-up 3 · LinkedIn",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "2ab165be-0ba2-4507-b1bc-678b21098b5f",
+   "stageId": "d29d8530-c751-4596-baa5-b6af83d676d7",
+   "name": "LinkedIn message 1",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "31d81136-22ee-4329-9bb9-b6c05f6f1e40",
+   "stageId": "0ba6a8de-a16b-4086-b18f-c12b869c1c7a",
+   "name": "DAY 6 · EMAIL 3 · WHITEBOARD PHOTO",
+   "channel": "email",
+   "subject": "Sample subject",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "323b7ca6-da25-4def-be8d-9a611b6c487d",
+   "stageId": "cfc79108-f56f-4280-9252-7a0d2baaa7c6",
+   "name": "DAY 8 · EMAIL 4 · LAST",
+   "channel": "email",
+   "subject": "Sample subject",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "361615f2-bb93-4fad-97c3-ac2bb5a9694f",
+   "stageId": "09b90e1c-ea0b-4e51-9020-91ba1c5417ff",
+   "name": "Email 1",
+   "channel": "email",
+   "subject": "Sample subject",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "3851c745-808c-4974-9c70-2a8526b51ac3",
+   "stageId": "f9435669-9572-43a5-9aee-99f22052f7d5",
+   "name": "Email 2",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "3f734f83-cf3d-435b-884f-0e6a80a92b93",
+   "stageId": "7856721b-a86c-4128-a550-1e10cd4f5e51",
+   "name": "DAY 8 · EMAIL 4 · LAST",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "41d49ed7-ed4c-43bf-b201-279f0545a89b",
+   "stageId": "697cfc72-be93-41bc-8bbd-b0f6348908ad",
+   "name": "LinkedIn message 2",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "4dddddcf-105f-4e98-8fbe-2ed6eee8f2ba",
+   "stageId": "17d416d7-0e2f-4509-86d3-5ab8ba65ceaa",
+   "name": "Instagram DM 2",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "4df2d0e3-4e7d-496a-aaaf-d66ee7490f60",
+   "stageId": "dc7c96eb-7f23-4879-85b9-f00acab38bd8",
+   "name": "Loom follow-up 1 · LinkedIn · Loom seen",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 5
+  },
+  {
+   "id": "4f49bc34-d475-48ef-b434-cf23fc140966",
+   "stageId": "4b5656c2-d5da-4339-8eb8-d2211d1b69c2",
+   "name": "Email 1",
+   "channel": "email",
+   "subject": "Sample subject",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "4fda8874-51f2-4631-b4fd-f2e7f4e183f4",
+   "stageId": "b05fdf71-0dc3-4953-b258-bc2a7691f1eb",
+   "name": "DAY 2 · INSTAGRAM 1 · ALREADY OPENED EMAIL 1",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "52e0faea-83c2-49b6-824b-023af5d90d91",
+   "stageId": "63629de3-fd2b-45ed-b42f-73c967fd4103",
+   "name": "DAY 7 · LinkedIn 3 · STILL SILENT · LAST MESSAGE",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "53836ad9-cc3e-4b6a-bd77-1f2ee8f1de04",
+   "stageId": "b21ce87e-8fe9-485f-9e98-073281f37eaf",
+   "name": "Email 3 · Meme board",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "5601bef7-f22f-4d17-bf2d-a18834ad0cce",
+   "stageId": "0cbd6b17-524e-4920-9c17-b4fa56afae38",
+   "name": "DAY 1 · LINKEDIN · ALL ACCOUNTS",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "5c0afd93-f327-4565-b7af-67a659c0f34e",
+   "stageId": "706a65eb-7eb7-415e-a564-f939825650b9",
+   "name": "Loom follow-up 2 · Instagram",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "61ea3678-3bda-4c20-b066-dbe9b6f9e42e",
+   "stageId": "b1d90b7a-35ae-42eb-b5dc-34cd1ff7902d",
+   "name": "LinkedIn message 2",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "65e50017-e77e-4e74-b76d-d0b910a08249",
+   "stageId": "dc7c96eb-7f23-4879-85b9-f00acab38bd8",
+   "name": "Loom follow-up 1 · Email · Loom not seen",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "6802f879-5c68-4a82-a241-3f988872e6e9",
+   "stageId": "154ece2e-abfb-498a-bb14-77acd0429273",
+   "name": "Email 4",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "724caba3-5ebe-4e0f-a810-715f68248d3d",
+   "stageId": "b5d562e0-73f2-46a4-a5fe-7cdb2c8057a9",
+   "name": "Loom follow-up 2 · Instagram",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "755543d8-856c-4902-80c5-0aaf37e93f64",
+   "stageId": "c46b8f0d-0363-4806-af25-8781f419434d",
+   "name": "Instagram DM 2",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "76491445-ebfb-4868-b27f-be6b290d1221",
+   "stageId": "367c83e6-6e5e-4953-9a89-03e30d25fa5d",
+   "name": "DAY 3 · EMAIL 2",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "78ae41e8-dd75-4e3d-8bf7-4a99c91892b6",
+   "stageId": "2e646f0c-a127-44e5-8098-b1190fbff96e",
+   "name": "Loom follow-up 1 · LinkedIn · Loom seen",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 5
+  },
+  {
+   "id": "79e2f589-96f9-4e3a-ae02-1e6845f0f1ef",
+   "stageId": "b05fdf71-0dc3-4953-b258-bc2a7691f1eb",
+   "name": "DAY 2 · INSTAGRAM 1 · DIDN'T OPEN EMAIL 1",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "7c0fe480-0b96-4ac8-98ab-2a4b8bd15cb7",
+   "stageId": "ac41566e-e651-4fa8-a525-4d06129850ef",
+   "name": "Loom follow-up 3 · Instagram",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "7e7821a1-679c-4c7e-9840-7cfce0984207",
+   "stageId": "6f3e0d9f-d6f2-4592-9da7-f181281f711b",
+   "name": "Loom · Instagram",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "8230c804-1ede-452a-b669-91371febf34f",
+   "stageId": "ab1286e0-cf48-44a5-9611-d0b4b66d9059",
+   "name": "Loom follow-up 3 · Instagram",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "842c8568-6902-4509-a050-1f0017b41643",
+   "stageId": "3829046f-5ab6-4c2c-88b8-15bba8006024",
+   "name": "DAY 5 · INSTAGRAM 2 · STILL SILENT",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "8c79955b-c037-4131-a9e0-81e1bd7062ae",
+   "stageId": "021b36c5-881b-4370-928c-0a286f926149",
+   "name": "DAY 1 · LINKEDIN · ALL ACCOUNTS",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "8d49c6c9-9821-40e4-b9bc-8824d8f3f47c",
+   "stageId": "42d71847-0cc6-4b32-ac35-c902174c0cab",
+   "name": "PARKED · WAITING ON A DATE",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "8e90a378-1be0-45d1-b632-a8e867526f4c",
+   "stageId": "cfca06fb-faf7-4a56-9462-5414228bb495",
+   "name": "DAY 4 · LINKEDIN DM · ACCEPTED BUT SILENT",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "8f2ef753-2706-4efc-a311-1319d0d43c62",
+   "stageId": "dc7c96eb-7f23-4879-85b9-f00acab38bd8",
+   "name": "Loom follow-up 1 · Email · Loom seen",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 4
+  },
+  {
+   "id": "8f5207b3-10cb-43d1-947d-034826a6a647",
+   "stageId": "6f3e0d9f-d6f2-4592-9da7-f181281f711b",
+   "name": "Loom · Email",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "9103bc43-7820-4284-922a-a79f3e84c888",
+   "stageId": "2e646f0c-a127-44e5-8098-b1190fbff96e",
+   "name": "Loom follow-up 1 · Instagram · Loom not seen",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "92952e3d-29b1-42b0-a08c-f1965c121f40",
+   "stageId": "09b90e1c-ea0b-4e51-9020-91ba1c5417ff",
+   "name": "LinkedIn connection note",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "9321f679-6df0-42ed-baed-e34615372c2e",
+   "stageId": "6f3e0d9f-d6f2-4592-9da7-f181281f711b",
+   "name": "Loom · LinkedIn · Message 1",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "96e8f804-3ccb-4544-b219-71a3734bb5bb",
+   "stageId": "b1d90b7a-35ae-42eb-b5dc-34cd1ff7902d",
+   "name": "Instagram DM 3",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "96efa8cf-19e3-48cc-aa50-646c06904ed0",
+   "stageId": "8c80284b-a6c9-429a-9ea2-f51d9a48d6ba",
+   "name": "Loom · LinkedIn · Message 1",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "a3dd92fa-af9b-48c0-983f-5ab10ca7540d",
+   "stageId": "dc7c96eb-7f23-4879-85b9-f00acab38bd8",
+   "name": "Loom follow-up 1 · Instagram · Loom seen",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 6
+  },
+  {
+   "id": "a40059df-1728-40dd-8117-a32bf466d8f8",
+   "stageId": "8c80284b-a6c9-429a-9ea2-f51d9a48d6ba",
+   "name": "Loom · Email",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "a55151de-7f1f-42c9-8f3f-840eadf411a2",
+   "stageId": "ac41566e-e651-4fa8-a525-4d06129850ef",
+   "name": "Loom follow-up 3 · LinkedIn",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "a67af755-e913-437e-8600-8be50d75b3e8",
+   "stageId": "8c80284b-a6c9-429a-9ea2-f51d9a48d6ba",
+   "name": "Loom · Instagram",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "a8325c85-fa4e-4af5-a7b8-5e19dda6b485",
+   "stageId": "63629de3-fd2b-45ed-b42f-73c967fd4103",
+   "name": "DAY 7 · INSTAGRAM 3 · STILL SILENT · LAST MESSAGE",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "a8b07d76-758d-4c9a-b4e6-31e7a4cc4916",
+   "stageId": "ae050a92-9b5e-4c3d-9fa4-4f33dbea4d7a",
+   "name": "LinkedIn message 1",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "b97e2f4a-5373-4c4b-9f69-949f071ae037",
+   "stageId": "03b4b14e-1a7a-42b3-9448-e1d6c5b775e0",
+   "name": "DAY 7 · INSTAGRAM 3 · STILL SILENT · LAST MESSAGE",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "b9ed96fe-c2e5-446a-a274-9d4101cffd0b",
+   "stageId": "dc7c96eb-7f23-4879-85b9-f00acab38bd8",
+   "name": "Loom follow-up 1 · Instagram · Loom not seen",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "bd02e309-1bd9-4152-a824-790ad2621a28",
+   "stageId": "4214e71a-93cd-4455-b97f-a1f909e5113c",
+   "name": "Email 4",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "c1434f60-636e-4ef4-8c8e-27158466d234",
+   "stageId": "021b36c5-881b-4370-928c-0a286f926149",
+   "name": "DAY 1 · EMAIL 1 · ALL ACCOUNTS",
+   "channel": "email",
+   "subject": "Sample subject",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "c8d9e1fc-a9b1-43fb-951b-5c105620dd99",
+   "stageId": "4e4f3dc8-baad-4c5a-ae9e-f88a97fe778c",
+   "name": "Email 2",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "cd40abfb-fffb-4d86-ba3a-b7670b8a46f5",
+   "stageId": "487fd234-eef5-4f0a-9305-a1ae73056096",
+   "name": "Instagram DM 1",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "d0fedc5f-96a6-4d1f-a0e5-2b2089563fbb",
+   "stageId": "504182f9-859b-4b6d-b8b8-6e86604ba474",
+   "name": "DAY 2 · INSTAGRAM 1 · DIDN'T OPEN EMAIL 1",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "dd7a54b2-c318-4235-8df6-d2073226db51",
+   "stageId": "0cbd6b17-524e-4920-9c17-b4fa56afae38",
+   "name": "DAY 1 · EMAIL 1 · ALL ACCOUNTS",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "de0501a0-7764-4d0a-a47b-786794f1b203",
+   "stageId": "c41f8bcf-3de7-488c-8be8-fc391c28160d",
+   "name": "Instagram DM 1",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "df7d82d0-1095-43d2-a29b-4c2bd4389d1c",
+   "stageId": "dc7c96eb-7f23-4879-85b9-f00acab38bd8",
+   "name": "Loom follow-up 1 · LinkedIn · Loom not seen",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "e4b6131f-b7e1-4bf3-a323-dfda224ded7c",
+   "stageId": "db59f5c5-742e-45b1-9da9-8e026e91a92d",
+   "name": "DAY 3 · EMAIL 2",
+   "channel": "email",
+   "subject": "Sample subject",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "e51acf94-1a8c-4864-bc86-e3bd9e0d8901",
+   "stageId": "b5d562e0-73f2-46a4-a5fe-7cdb2c8057a9",
+   "name": "Loom follow-up 2 · Email",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "e86b023d-330d-4cd8-9ecb-93f9d0f79ab1",
+   "stageId": "b5d562e0-73f2-46a4-a5fe-7cdb2c8057a9",
+   "name": "Loom follow-up 2 · LinkedIn",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "eb28ec32-e34d-4ad5-b9c0-dcf966154081",
+   "stageId": "2e646f0c-a127-44e5-8098-b1190fbff96e",
+   "name": "Loom follow-up 1 · Email · Loom not seen",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "ecd6fd8c-e1fb-46a4-a554-32a03caac344",
+   "stageId": "4e764fe2-771d-4e67-8380-bdc688f2d440",
+   "name": "DAY 4 · LINKEDIN DM · ACCEPTED BUT SILENT",
+   "channel": "linkedin",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "f7f34c38-d4e0-4fce-8421-8d8df2491529",
+   "stageId": "6fe39e81-898b-4cc5-8f86-1fe7a8d3ed71",
+   "name": "Email 3 · Meme board",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "fd640a4c-4ad5-48af-a8a8-a2d927c44d39",
+   "stageId": "2e646f0c-a127-44e5-8098-b1190fbff96e",
+   "name": "Loom follow-up 1 · Email · Loom seen",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 4
+  },
+  {
+   "id": "fd97f26b-a695-4f07-87a5-1aa2d6d6ede4",
+   "stageId": "2e646f0c-a127-44e5-8098-b1190fbff96e",
+   "name": "Loom follow-up 1 · Instagram · Loom seen",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 6
+  },
+  {
+   "id": "fef20ea8-036c-4b88-8236-18003abf4230",
+   "stageId": "706a65eb-7eb7-415e-a564-f939825650b9",
+   "name": "Loom follow-up 2 · Email",
+   "channel": "email",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "fefa4008-8239-44e4-985a-f339397f6a31",
+   "stageId": "697cfc72-be93-41bc-8bbd-b0f6348908ad",
+   "name": "Instagram DM 3",
+   "channel": "instagram",
+   "subject": "",
+   "body": "Hi {{first_name}},\n\nThis is a sample message.",
+   "note": "",
+   "sortOrder": 1
+  }
+ ]
+}
