@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { parseStageChange } from "./stages";
+import { workflowOf } from "./workflow";
 
 // When each task was last marked delivered, from the activity log: not its
 // updatedAt, which moves with any later edit (a Notion sync). No entry
@@ -44,3 +45,12 @@ async function lastMoves(taskIds: string[]): Promise<Map<string, Map<string, Dat
 export const fileIn = (a: { link: string | null; task: { status: string } | null }) =>
   a.task ? a.task.status === "delivered_and_uploaded" : finalLink(a.link);
 export const finalLink = (link: string | null) => !!link && !/^https?:\/\/(?:[^/]*\.)?(?:f\.io|frame\.io)(?:[/?#]|$)/i.test(link);
+
+// The final link a task already has: its Drive link. A design handed in
+// before 1 Dec 2026 kept its one link as its review link, which counts too
+// unless it's Frame.io's.
+export function taskFinalLink(t: { workflow?: string | null; driveLink: string | null; frameioLink: string | null } | null | undefined): string | null {
+  if (!t) return null;
+  if (finalLink(t.driveLink)) return t.driveLink;
+  return workflowOf(t.workflow) === "design" && finalLink(t.frameioLink) ? t.frameioLink : null;
+}

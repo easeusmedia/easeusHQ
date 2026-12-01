@@ -99,7 +99,7 @@ export async function loadWork(viewer: Viewer, scope: WorkScope, { withQueue }: 
     // whole rows: they render as the editing board's own cards, which open
     // the task and move its stage under the editing queue's rules
     queueTasks: queueTasks.map(({ team, ...t }) => ({ ...t, teamSlug: team?.slug ?? t.assignedTo?.team?.slug ?? null, assignedTo: t.assignedTo && person(t.assignedTo) })),
-    taskTags: taskTags.map((t) => ({ id: t.id, name: t.name, clientFacing: t.clientFacing, group: t.team?.name ?? null })),
+    taskTags: taskTags.map((t) => ({ id: t.id, name: t.name, clientFacing: t.clientFacing, group: t.team?.name ?? null, workflow: t.workflow })),
     assignable,
   };
 }

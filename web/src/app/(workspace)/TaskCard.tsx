@@ -10,7 +10,7 @@ import { useOnline, usePhoto } from "./photos";
 import { TaskDetailsDialog } from "./TaskDetailsDialog";
 import { StatusSelect } from "./StatusSelect";
 import { availableStatuses, workflowOf, type Role, type TaskStatus } from "@/lib/workflow";
-import { STAGE } from "@/lib/stages";
+import { STAGE, cardLink } from "@/lib/stages";
 import { colorFor, initials } from "@/lib/avatar";
 import { CalendarClock, RotateCcw, EyeOff } from "lucide-react";
 import { TaskTagChip, type TaskTagOption } from "./TaskTagPicker";
@@ -41,23 +41,15 @@ export const EXTRA_FIELD: Partial<Record<TaskStatus, { field: "frameioLink" | "d
   delivered_and_uploaded: { field: "driveLink", label: "Final Drive link", placeholder: "https://drive.google.com/…" },
 };
 
-// The same, by workflow: a design is reviewed from a link too, but nothing
-// is uploaded to Drive when it's done; a to-do just gets ticked off.
+// The same, by workflow: a design is handed in with its one link, the final
+// or Drive one (Abhishek, 1 Dec 2026), and nothing more is asked when it's
+// done; a to-do just gets ticked off.
 export function extraFieldFor(to: TaskStatus, workflow?: string | null) {
   const w = workflowOf(workflow);
   if (w === "todo") return undefined;
-  if (w === "design") return to === "sent_for_approval" ? { field: "frameioLink" as const, label: "Review link", placeholder: "https://…" } : undefined;
+  if (w === "design") return to === "sent_for_approval" ? { field: "driveLink" as const, label: "Final or Drive link", placeholder: "https://drive.google.com/…" } : undefined;
   return EXTRA_FIELD[to];
 }
-
-// which single link matters most on the card depends on where the task is
-// in the workflow — the raw footage while it's being cut, the Frame.io
-// thread while it's under review, the final export once it's ready to hand
-// off — showing all of them at once regardless of stage was just noise
-export const STATUS_LINK = Object.fromEntries(Object.entries(STAGE).map(([k, v]) => [k, v.link])) as Record<
-  TaskStatus,
-  { field: "rawLink" | "frameioLink" | "driveLink"; label: string }
->;
 
 // Shifted to IST (UTC+5:30, fixed — India has no DST) with fixed-offset math
 // rather than Intl/toLocaleString, so this stays deterministic regardless of
@@ -318,8 +310,9 @@ export function TaskCard({
   const options = availableStatuses(task.status, { role: actingRole, isAssignee }, task.workflow);
 
   const { tier, onGrade } = useTierGuess(task);
-  const cardLinkSpec = STATUS_LINK[task.status];
-  const cardLinkHref = cardLinkSpec ? task[cardLinkSpec.field] : null;
+  // the one link that matters where the task is now (lib/stages cardLink):
+  // showing all of them at once regardless of stage was just noise
+  const { href: cardLinkHref, label: cardLinkLabel } = cardLink(task);
   const detailsRef = useRef<{ open: () => void }>(null);
   const router = useRouter();
   // opened from a link (?task=<id>: a client's Active tasks list), once
@@ -448,7 +441,7 @@ export function TaskCard({
 
       {cardLinkHref && (
         <div onClick={(e) => e.stopPropagation()} className="flex flex-wrap gap-2">
-          <Link href={cardLinkHref} label={cardLinkSpec!.label} />
+          <Link href={cardLinkHref} label={cardLinkLabel} />
         </div>
       )}
 

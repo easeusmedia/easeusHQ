@@ -42,7 +42,8 @@ type Editor = { id: string; name: string };
 // every time it crosses this same status again.
 function existingLinkValue(task: TaskCardData | undefined, field: "frameioLink" | "driveLink" | "reviewNotes"): string {
   if (!task || field === "reviewNotes") return "";
-  return task[field] ?? "";
+  // a design's one link may be on file as its review link
+  return task[field] ?? (task.workflow === "design" ? task.frameioLink : null) ?? "";
 }
 
 // hides raw Prisma/connection-string errors (expected on the demo page,

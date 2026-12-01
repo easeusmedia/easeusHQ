@@ -6,7 +6,8 @@ import { createTaskTag, deleteTaskTag } from "./actions";
 import { ConfirmButton } from "./ConfirmButton";
 
 // group: the department it belongs to; none means every department's
-export type TaskTagOption = { id: string; name: string; clientFacing: boolean; group?: string | null };
+// workflow: video, design or todo, which decides the links it asks for (lib/workflow isVideoWork)
+export type TaskTagOption = { id: string; name: string; clientFacing: boolean; group?: string | null; workflow?: string };
 
 // Deliberately uncolored. The client tags elsewhere carry a colour because
 // there are a handful of them on a page; these sit on every task card at

@@ -16,13 +16,15 @@ import { matchClient } from "@/lib/notionMapping";
 import { STAGE, movedByHand, stageChangeAction } from "@/lib/stages";
 import { frameioConnected, shareFiles, shareIdFrom, type FrameioFile } from "@/lib/frameio";
 import { handedOffStamp } from "@/lib/due";
+import { finalLink, taskFinalLink } from "@/lib/delivered";
 import { isLetter, needsGrade } from "@/lib/videoScore";
 import { refreshVideoScores } from "@/lib/videoScores";
-import { children, exportFolder, uploadFromUrl } from "@/lib/drive";
+import { children, exportFolder, resumableUploadUrl, uploadFromUrl } from "@/lib/drive";
 import { deliveryFileName, isVertical, sameVideo } from "@/lib/driveNames";
 import { driveBatchOf } from "@/lib/invoiceBatches";
 import { typesOf } from "@/lib/deliverableMatch";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { normalizeUrl } from "@/lib/links";
 import { isAbhishekOrAdmin } from "@/lib/actingUser";
 import { moveWorkTask } from "./my-tasks/actions";
@@ -80,9 +82,12 @@ export async function createTask(_prev: TaskFormState, formData: FormData): Prom
   let projectId = String(formData.get("projectId") ?? "");
   if (!projectId && clientId) projectId = (await looseProject(clientId)) ?? "";
   let rawLink: string | null;
+  let given: string | null;
   let referenceLink: string | null;
   try {
     rawLink = requireLinkOrNull(String(formData.get("rawLink") ?? ""), "Raw footage link");
+    // what work other than video has instead (NewTaskRow)
+    given = requireLinkOrNull(String(formData.get("finalLink") ?? ""), "Final link");
     referenceLink = requireLinkOrNull(String(formData.get("referenceLink") ?? ""), "Reference link");
   } catch (err) {
     return { error: err instanceof Error ? err.message : "That link isn't valid." };
@@ -153,6 +158,7 @@ export async function createTask(_prev: TaskFormState, formData: FormData): Prom
           scheduledFor: scheduledForInput ? new Date(scheduledForInput) : null,
           assignedToId: owner,
           rawLink,
+          ...oneLink(given),
           referenceLink,
           editingNotes,
           sortOrder: Date.now(),
@@ -208,6 +214,10 @@ export async function placeTask(tagIds: string[], assignedToId: string | null, r
   return { workflow: typed ? workflowOf(typed.workflow) : "todo", teamId: kind?.teamId ?? fromWords ?? assignee?.teamId ?? production?.id ?? null };
 }
 
+// Work other than video has one link, whatever it's a link to: kept as its
+// review link when it's Frame.io's, which is never a final file
+const oneLink = (link: string | null) => (!link ? {} : finalLink(link) ? { driveLink: link } : { frameioLink: link });
+
 type StatusChangeExtras = { frameioLink?: string; driveLink?: string; reviewNotes?: string; sortOrder?: number; grade?: string };
 
 // Returns {error} instead of throwing — moveTask/reorderTask are called
@@ -222,10 +232,12 @@ async function changeStatus(taskId: string, to: TaskStatus, extras: StatusChange
     if (!actor) return { error: "Your session has ended. Please sign in again." };
     const actingUserId = actor.id;
     const actingRole = effectiveRole(actor) as Role;
-    const frameioLink = extras.frameioLink ? requireLinkOrNull(extras.frameioLink, "Frame.io link") : null;
-    const driveLink = extras.driveLink ? requireLinkOrNull(extras.driveLink, "Drive link") : null;
+    let frameioLink = extras.frameioLink ? requireLinkOrNull(extras.frameioLink, "Frame.io link") : null;
+    let driveLink = extras.driveLink ? requireLinkOrNull(extras.driveLink, "Drive link") : null;
 
     const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId } });
+    const video = workflowOf(task.workflow) === "video";
+    if (!video && driveLink && !finalLink(driveLink)) [frameioLink, driveLink] = [driveLink, null];
     // whoever was added to it moves it as its assignee does
     const isAssignee = task.assignedToId === actingUserId || (await prisma.taskShare.count({ where: { taskId, userId: actingUserId } })) > 0;
 
@@ -242,7 +254,6 @@ async function changeStatus(taskId: string, to: TaskStatus, extras: StatusChange
     // triggers it. A tick too (Abhishek, 28 Nov 2026): ticked without one,
     // its project's file showed as delivered with nothing in it. Internal
     // work isn't delivered to anyone, so it's done without one.
-    const video = workflowOf(task.workflow) === "video";
     if (video && !task.internal && to === "delivered_and_uploaded" && !driveLink && !task.driveLink) {
       return {
         error: "Add a Drive link before marking this delivered.",
@@ -250,9 +261,10 @@ async function changeStatus(taskId: string, to: TaskStatus, extras: StatusChange
       };
     }
     // same rule for review: nobody, internal or client, can review a cut
-    // there's no link to
-    if (workflowOf(task.workflow) !== "todo" && (to === "sent_for_approval" || to === "sent_for_client_approval") && !frameioLink && !task.frameioLink) {
-      return { error: "Add the Frame.io link before sending this for approval." };
+    // there's no link to (a design's is its final or Drive link)
+    const toReview = workflowOf(task.workflow) !== "todo" && (to === "sent_for_approval" || to === "sent_for_client_approval");
+    if (toReview && !frameioLink && !task.frameioLink && (video || (!driveLink && !task.driveLink))) {
+      return { error: `Add the ${video ? "Frame.io" : "final or Drive"} link before sending this for approval.` };
     }
     // the quality inspection grades a video on first review: the first time
     // core moves it on from Sent for approval (lib/videoScore.ts)
@@ -339,8 +351,8 @@ export async function reorderTask(taskId: string, sortOrder: number): Promise<Ta
 }
 
 // editing details (title/editor/links) — admin & core have full rights to
-// tweak everything. Editors get exactly one field here: their
-// own task's Frame.io link (everything else — title, assignee, raw footage,
+// tweak everything. Editors get exactly one field here: the link their
+// own task was handed in with (everything else — title, assignee, raw footage,
 // editing notes — is ops' input, not theirs to change; they drive status,
 // not task details).
 // kept as the person's step to undo (lib/undo)
@@ -355,13 +367,15 @@ async function saveTask(_prev: TaskFormState, formData: FormData): Promise<TaskF
 
   if (actor.role === "employee") {
     const actingUserId = actor.id;
-    // An editor's one editable field is the Frame.io link, and only while
+    // An editor's one editable field is the link it was handed in with (a
+    // video's Frame.io link, anything else's final one), and only while
     // the task is waiting on review. A save without that field (the link
     // wasn't opened for editing) changes nothing — it used to clear it.
-    if (!formData.has("frameioLink")) return { success: true };
-    let frameioLink: string | null;
+    const field = (["frameioLink", "driveLink"] as const).find((f) => formData.has(f));
+    if (!field) return { success: true };
+    let link: string | null;
     try {
-      frameioLink = requireLinkOrNull(String(formData.get("frameioLink") ?? ""), "Frame.io link");
+      link = requireLinkOrNull(String(formData.get(field) ?? ""), field === "driveLink" ? "Final link" : "Frame.io link");
     } catch (err) {
       return { error: err instanceof Error ? err.message : "That link isn't valid." };
     }
@@ -371,9 +385,10 @@ async function saveTask(_prev: TaskFormState, formData: FormData): Promise<TaskF
       return { error: "You can only edit your own tasks." };
     }
     if (task.status !== "sent_for_approval") {
-      return { error: "The Frame.io link can only be changed while the task is waiting for review." };
+      return { error: "The link can only be changed while the task is waiting for review." };
     }
-    await prisma.task.update({ where: { id: taskId }, data: { frameioLink } });
+    if (field === "driveLink" && workflowOf(task.workflow) === "video") return { error: "You can only change this task's Frame.io link." };
+    await prisma.task.update({ where: { id: taskId }, data: field === "driveLink" && link ? oneLink(link) : { [field]: link } });
     revalidatePath("/board");
     return { success: true };
   }
@@ -511,7 +526,7 @@ async function saveTask(_prev: TaskFormState, formData: FormData): Promise<TaskF
 // Ops adding a kind of work that wasn't in the seed list. It lands on the
 // creator's own team, so a Sales tag stays in Sales. New tags default to
 // client-facing — the common case — and can be flipped later.
-export async function createTaskTag(name: string): Promise<{ error?: string; tag?: { id: string; name: string; clientFacing: boolean; group: string | null } }> {
+export async function createTaskTag(name: string): Promise<{ error?: string; tag?: { id: string; name: string; clientFacing: boolean; group: string | null; workflow: string } }> {
   const user = await requireOps();
   if (!user) return { error: "Only the operations team can add a tag." };
   const trimmed = name.trim();
@@ -531,7 +546,7 @@ export async function createTaskTag(name: string): Promise<{ error?: string; tag
   );
   revalidatePath("/board");
   revalidatePath("/my-tasks");
-  return { tag: { id: tag.id, name: tag.name, clientFacing: tag.clientFacing, group: tag.team?.name ?? null } };
+  return { tag: { id: tag.id, name: tag.name, clientFacing: tag.clientFacing, group: tag.team?.name ?? null, workflow: tag.workflow } };
 }
 
 // A core member curates their own team's vocabulary; admin curates anyone's.
@@ -976,17 +991,56 @@ export type DeliverableFile = {
   vertical: boolean;
 };
 
-// What's on the other end of this task's review link, and where it would go.
-export async function frameioFileForTask(
-  taskId: string
+// What's being delivered: a task, or a project's file (Abhishek, 1 Dec 2026),
+// which is the task that fills it or, with none, the file itself.
+export type FileRef = { task: string } | { file: string };
+
+// its project, with the client's other projects (a Drive folder is matched
+// to the right one) and how they're batched
+const DELIVERY_PROJECT = {
+  select: {
+    id: true,
+    name: true,
+    type: true,
+    createdAt: true,
+    client: {
+      select: {
+        name: true,
+        billingCadence: true,
+        billingDayOfMonth: true,
+        billingMilestoneCount: true,
+        billingSizes: true,
+        invoiceNames: true,
+        projects: { select: { id: true, name: true, type: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
+      },
+    },
+  },
+} as const;
+
+async function workOf(ref: FileRef) {
+  const tags = { select: { name: true } } as const;
+  const file = "file" in ref ? await prisma.projectAsset.findUnique({ where: { id: ref.file }, select: { name: true, contentType: true, link: true, taskId: true, tags, project: DELIVERY_PROJECT } }) : null;
+  const taskId = "task" in ref ? ref.task : file?.taskId;
+  const task = taskId ? await prisma.task.findUnique({ where: { id: taskId }, select: { title: true, originalTitle: true, frameioLink: true, tags, project: DELIVERY_PROJECT } }) : null;
+  const work = task ?? file;
+  if (!work) return null;
+  const title = task?.title ?? file!.name;
+  const originalTitle = task?.originalTitle ?? null;
+  // a file says its own kind, unless it's "Other"
+  const type = file && file.contentType !== "Misc." ? file.contentType : (typesOf(work.tags.map((t) => t.name), originalTitle ?? title)[0] ?? null);
+  // a file's own link can be its Frame.io one (some came from Notion)
+  const own = file?.link && !finalLink(file.link) ? file.link : null;
+  return { title, originalTitle, type, frameioLink: task?.frameioLink ?? own, project: (file ?? task!).project };
+}
+
+// What's on the other end of its review link, and where it would go.
+export async function frameioFilesFor(
+  ref: FileRef
 ): Promise<{ files?: DeliverableFile[]; error?: string }> {
   const actor = await sessionActor();
   if (!actor) return { error: "Your session has ended. Please sign in again." };
 
-  const task = await prisma.task.findUnique({
-    where: { id: taskId },
-    select: { frameioLink: true, project: { select: { name: true, type: true, client: { select: { name: true } } } } },
-  });
+  const task = await workOf(ref);
   if (!task) return { error: "This task no longer exists." };
   if (!task.frameioLink) return { error: "This task has no Frame.io link." };
   if (!(await frameioConnected())) return { error: "Frame.io isn't connected yet. An admin can connect it under Integrations." };
@@ -998,7 +1052,7 @@ export async function frameioFileForTask(
     if (files.length === 0) return { error: "That Frame.io share has no files in it." };
 
     // where each would go and what it would be called, found or to be made, without making anything
-    const where = await deliveryFolder(taskId, true).catch(() => null);
+    const where = await deliveryFolder(task, true).catch(() => null);
     const destination = (f: FrameioFile) => (where ? `${where.path} / ${where.already(f)?.name ?? where.nameFor(f)}` : `Creative Exports / ${task.project.client.name} / ${task.project.name || task.project.type}`);
     const together = sameVideo(files);
     return { files: files.map((f) => ({ id: f.id, name: f.name, size: f.size, ready: f.ready, destination: destination(f), picked: together, vertical: isVertical(f) })) };
@@ -1007,40 +1061,11 @@ export async function frameioFileForTask(
   }
 }
 
-// Where a task's finished file goes in Drive (lib/drive exportFolder): its
-// client and project, its kind of work, and the client's other projects so a
-// folder is matched to the right one. preview: the path, making nothing.
-async function deliveryFolder(taskId: string, preview: boolean) {
-  const task = await prisma.task.findUnique({
-    where: { id: taskId },
-    select: {
-      title: true,
-      originalTitle: true,
-      tags: { select: { name: true } },
-      project: {
-        select: {
-          id: true,
-          name: true,
-          type: true,
-          createdAt: true,
-          client: {
-            select: {
-              name: true,
-              billingCadence: true,
-              billingDayOfMonth: true,
-              billingMilestoneCount: true,
-              billingSizes: true,
-              invoiceNames: true,
-              projects: { select: { id: true, name: true, type: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
-            },
-          },
-        },
-      },
-    },
-  });
-  if (!task) return null;
-  const { project } = task;
-  const type = typesOf(task.tags.map((t) => t.name), task.originalTitle ?? task.title)[0] ?? null;
+// Where finished work goes in Drive (lib/drive exportFolder): its client and
+// project, its kind of work, and the client's other projects so a folder is
+// matched to the right one. preview: the path, making nothing.
+async function deliveryFolder(task: NonNullable<Awaited<ReturnType<typeof workOf>>>, preview: boolean) {
+  const { project, type } = task;
   const others = project.client.projects.filter((p) => p.id !== project.id).map((p) => p.name || p.type);
   // a new project's folder goes in its year, then its batch if the client batches (by month or by number)
   const c = project.client;
@@ -1053,7 +1078,7 @@ async function deliveryFolder(taskId: string, preview: boolean) {
   // what a file is saved as there ("Reel 6 - Libido.mp4", lib/driveNames),
   // past the names already in it; a kind we don't name keeps its own
   const files = folder.id ? (await children(folder.id)).filter((f) => !f.folder) : [];
-  const nameFor = (file: FrameioFile) =>
+  const nameFor = (file: Pick<FrameioFile, "name" | "width" | "height">) =>
     deliveryFileName(
       { type, title: task.title, originalTitle: task.originalTitle, client: project.client.name, project: project.name || project.type, fileName: file.name, vertical: isVertical(file) },
       files.map((f) => f.name),
@@ -1066,17 +1091,14 @@ async function deliveryFolder(taskId: string, preview: boolean) {
 
 // Copies it, and hands back the Drive link so the delivery can carry it.
 export async function copyFrameioFileToDrive(
-  taskId: string,
+  ref: FileRef,
   fileId: string
 ): Promise<{ url?: string; path?: string; error?: string }> {
   const actor = await sessionActor();
   if (!actor) return { error: "Your session has ended. Please sign in again." };
   if (actor.role === "employee") return { error: "Only the core team can deliver a file." };
 
-  const task = await prisma.task.findUnique({
-    where: { id: taskId },
-    select: { frameioLink: true, project: { select: { name: true, type: true, client: { select: { name: true } } } } },
-  });
+  const task = await workOf(ref);
   if (!task?.frameioLink) return { error: "This task has no Frame.io link." };
 
   try {
@@ -1088,8 +1110,7 @@ export async function copyFrameioFileToDrive(
     if (!file) return { error: "That file is no longer in the share." };
     if (!file.downloadUrl || !file.ready) return { error: "Frame.io hasn't finished processing that file yet." };
 
-    const folder = await deliveryFolder(taskId, false);
-    if (!folder) return { error: "This task no longer exists." };
+    const folder = await deliveryFolder(task, false);
     const there = folder.already(file);
     if (there) return { url: `https://drive.google.com/file/d/${there.id}/view`, path: `${folder.path} / ${there.name}` };
     const name = folder.nameFor(file);
@@ -1098,6 +1119,81 @@ export async function copyFrameioFileToDrive(
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Couldn't copy that file." };
   }
+}
+
+// A finished file added by hand on a project's file (dropped, pasted or
+// chosen): where the browser sends it, straight to Drive, into the folder and
+// under the name a copy from Frame.io gets. width and height: a video's, so
+// a vertical one is named as one.
+export async function startFileUpload(
+  ref: FileRef,
+  file: { name: string; type: string; size: number; width?: number; height?: number }
+): Promise<{ url?: string; error?: string }> {
+  const actor = await sessionActor();
+  if (!actor) return { error: "Your session has ended. Please sign in again." };
+  if (actor.role === "employee") return { error: "Only the core team can deliver a file." };
+  if (!file.name || !(file.size > 0)) return { error: "That file is empty." };
+
+  try {
+    const work = await workOf(ref);
+    if (!work) return { error: "That file no longer exists." };
+    const folder = await deliveryFolder(work, false);
+    const name = folder.nameFor({ name: file.name, width: file.width ?? null, height: file.height ?? null });
+    const h = await headers();
+    return { url: await resumableUploadUrl({ name, type: file.type, size: file.size }, folder.id, h.get("origin") ?? `https://${h.get("host")}`) };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Google Drive couldn't take the file." };
+  }
+}
+
+// Approving a project's file from its row (Abhishek, 1 Dec 2026): delivered
+// with the link given, or the one its task already has. The task that fills
+// it is delivered with it, under the Board's own rules (a first review is
+// graded); one already delivered without its link, or a file with no task,
+// just takes the link.
+export async function approveFile(fileId: string, { driveLink = "", grade }: { driveLink?: string; grade?: string } = {}): Promise<TaskFormState> {
+  const actor = await sessionActor();
+  if (!actor) return { error: "Your session has ended. Please sign in again." };
+  if (actor.role === "employee") return { error: "Only the core team can deliver a file." };
+
+  const file = await prisma.projectAsset.findUnique({
+    where: { id: fileId },
+    select: { name: true, link: true, projectId: true, task: { select: { id: true, status: true, workflow: true, driveLink: true, frameioLink: true } } },
+  });
+  if (!file) return { error: "That file no longer exists." };
+  if (finalLink(file.link)) return { error: "This file has already been delivered." };
+  let link: string | null;
+  try {
+    link = requireLinkOrNull(driveLink, "Final link") ?? taskFinalLink(file.task);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "That link isn't valid." };
+  }
+  if (!link) return { error: "Add the file, or its final or Drive link." };
+  if (!finalLink(link)) return { error: "That's a Frame.io review link. Add the final or Drive link." };
+
+  const { task } = file;
+  const final = link;
+  const res = await withUndo(
+    [{ table: "ProjectAsset", id: fileId }, ...(task ? [{ kind: "task" as const, id: task.id }] : [])],
+    async (): Promise<TaskFormState> => {
+      if (task && task.status !== "delivered_and_uploaded") {
+        const moved = await changeStatus(task.id, "delivered_and_uploaded", { driveLink: final, grade });
+        if (moved.error) return moved;
+      } else if (task) {
+        await prisma.task.update({ where: { id: task.id }, data: { driveLink: final } });
+      }
+      // whatever kind of work its task is: delivering only fills production's (lib/deliverableLink)
+      await prisma.projectAsset.update({ where: { id: fileId }, data: { link: final, deliveredAt: new Date() } });
+      return { success: true };
+    },
+    { label: `Approved "${file.name}"` },
+  );
+  if (res.success) {
+    revalidatePath("/board");
+    revalidatePath("/clients/[slug]", "page");
+    revalidatePath(`/projects/${file.projectId}`);
+  }
+  return res;
 }
 
 // Answering an overdue notice for a frozen task (lib/taskTrack overdueToAnswer):

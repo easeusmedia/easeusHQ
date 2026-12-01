@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ImagePlus, Paperclip, X } from "lucide-react";
 import { resizeToJpeg } from "@/lib/imageResize";
 import { submitOnboarding } from "../actions";
+import { putToDrive } from "../../putToDrive";
 
 // the File itself stays in the browser — only its name, type and size are
 // ever sent to us (see submitOnboarding)
@@ -19,21 +20,6 @@ const SOCIAL_FIELDS = [
   { key: "YouTube", placeholder: "youtube.com/@yourbrand" },
   { key: "Other", placeholder: "Podcast, LinkedIn, anything else" },
 ];
-
-// Straight to Google, with the one-time address the server just made for
-// this file. XHR rather than fetch because it reports progress, and a client
-// sending a few hundred megabytes of raw footage deserves to see it move.
-const putToDrive = (url: string, file: File, onProgress: (fraction: number) => void) =>
-  new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url, true);
-    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    xhr.onload = () =>
-      xhr.status >= 200 && xhr.status < 400 ? resolve() : reject(new Error(`${file.name} (${xhr.status})`));
-    xhr.onerror = () => reject(new Error(`${file.name} couldn't be uploaded`));
-    xhr.send(file);
-  });
 
 // Six questions and a file picker. Everything here is either something we
 // can't start without (what they're called, how to reach them) or something

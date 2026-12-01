@@ -14,6 +14,7 @@ import { formatDate } from "../TaskCard";
 import { TaskTagChip } from "../TaskTagPicker";
 import { TaskDialog } from "../team-work/PersonWork";
 import { openFileTask } from "../team-work/actions";
+import { ApproveFile, type Approval } from "./ApproveFile";
 import type { Overview, WorkCard } from "../team-work/data";
 
 type Tag = { id: string; name: string };
@@ -31,8 +32,10 @@ export type ProjectAssetData = {
   // there once its final link is in; on: the day that was (yyyy-mm-dd, null
   // for one delivered before the day was kept)
   delivered?: { on: string | null } | null;
-  // stage: where the task that fills it is now; review: its Frame.io link,
-  // which the row opens until the final file is in; original: the name it was
+  // until its final link is in, how it can be approved; our side only
+  approve?: Approval | null;
+  // stage: where the task that fills it is now; review: the link it was
+  // handed in with, which the row opens until the final file is in; original: the name it was
   // made with in production; by: who it's with; deliveredOn: yyyy-mm-dd.
   // Our side only: the client's page passes none of it.
   task?: { id: string; title: string; delivered: boolean; stage?: string; review?: string | null; original?: string | null; by?: string | null; deliveredOn?: string | null } | null;
@@ -184,6 +187,8 @@ export function ProjectFiles({
   const anyDraft = visible.some((r) => r.draft);
   // and a delivery column only where some file shown has a delivery date
   const anyDue = visible.some((r) => r.due || r.delivered);
+  // and Approve's column only while some file shown is still to approve
+  const anyApprove = !readOnly && visible.some((r) => r.asset?.approve);
 
   async function remove(id: string) {
     const res = await deleteProjectAsset(id);
@@ -326,7 +331,7 @@ export function ProjectFiles({
                       under row; a column no file shown has stays out */}
                   {/* a phone: they take their own line under the name, so the
                       name isn't squeezed away */}
-                  <span className={`contents max-md:order-last max-md:basis-full max-md:flex-wrap max-md:gap-1.5 max-md:pl-12 ${r.draft || r.due || r.delivered ? "max-md:flex" : "max-md:hidden"}`}>
+                  <span className={`contents max-md:order-last max-md:basis-full max-md:flex-wrap max-md:gap-1.5 max-md:pl-12 ${r.draft || r.due || r.delivered || (!readOnly && r.asset?.approve) ? "max-md:flex" : "max-md:hidden"}`}>
                     {anyDraft && (
                       <span className="flex shrink-0 justify-end md:w-[11.5rem] max-md:empty:hidden">
                         {r.draft && (
@@ -351,6 +356,11 @@ export function ProjectFiles({
                               : `Delivery: ${formatDate(`${r.due}T00:00:00Z`)}`}
                           </span>
                         )}
+                      </span>
+                    )}
+                    {anyApprove && (
+                      <span className="flex shrink-0 justify-end md:w-[7.25rem] max-md:empty:hidden">
+                        {r.asset?.approve && <ApproveFile fileId={r.asset.id} name={r.name} {...r.asset.approve} />}
                       </span>
                     )}
                   </span>

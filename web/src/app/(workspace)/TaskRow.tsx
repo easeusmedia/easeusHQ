@@ -7,7 +7,7 @@ import { TaskDetailsDialog } from "./TaskDetailsDialog";
 import { Checkbox } from "./Checkbox";
 import { StatusSelect } from "./StatusSelect";
 import { TaskTagChip, type TaskTagOption } from "./TaskTagPicker";
-import { STAGE } from "@/lib/stages";
+import { STAGE, cardLink } from "@/lib/stages";
 import { availableStatuses, type Role } from "@/lib/workflow";
 import { needsGrade } from "@/lib/videoScore";
 import { useFrozen } from "./FrozenTasks";
@@ -52,8 +52,7 @@ export function TaskRow({
   // whichever link matters at this stage — the same one the board card
   // shows. Openable straight from the row, so checking a cut doesn't mean
   // opening the task first.
-  const spec = STAGE[task.status].link;
-  const href = task[spec.field];
+  const { href, label: hrefLabel } = cardLink(task);
 
   const options = availableStatuses(
     task.status,
@@ -146,7 +145,7 @@ export function TaskRow({
             onClick={(e) => e.stopPropagation()}
             className="flex shrink-0 items-center gap-1 text-xs text-blue-400 hover:underline"
           >
-            {spec.label} <ExternalLink size={11} />
+            {hrefLabel} <ExternalLink size={11} />
           </a>
         )}
 

@@ -96,6 +96,14 @@ export const WORKFLOW_STAGES: Record<Workflow, TaskStatus[]> = {
 };
 export const workflowOf = (w: string | null | undefined): Workflow => (w === "design" || w === "todo" ? w : "video");
 
+// Raw footage and Frame.io are for video work only; anything else (a
+// thumbnail, a graphic, copy) has one link, its final or Drive one (Abhishek,
+// 1 Dec 2026). By its kinds of work: one that says video is, even when it's
+// ticked off like a to-do ("Home Video"). With none, by how it moves.
+export function isVideoWork(kinds: { name: string; workflow?: string | null }[], workflow?: string | null): boolean {
+  return kinds.some((k) => k.workflow === "video" || /\bvideo\b/i.test(k.name)) || ((!kinds.length || kinds.every((k) => !k.workflow)) && workflowOf(workflow) === "video");
+}
+
 export type Role = "admin" | "core" | "employee";
 
 export type Actor = { role: Role; isAssignee: boolean };

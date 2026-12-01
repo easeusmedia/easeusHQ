@@ -128,7 +128,7 @@ function envFor(
   me: Viewer,
   users: Users,
   projects: { id: string; name: string; type: string; client: { id: string; name: string } }[],
-  allTags: { id: string; name: string; clientFacing: boolean; teamId: string | null; team: { name: string } | null }[]
+  allTags: { id: string; name: string; clientFacing: boolean; workflow: string; teamId: string | null; team: { name: string } | null }[]
 ) {
   const visible = visibleTagWhere(me) as { OR?: { teamId: string | null }[] };
   return {
@@ -142,6 +142,7 @@ function envFor(
       name: t.name,
       clientFacing: t.clientFacing,
       group: t.team?.name ?? null,
+      workflow: t.workflow,
     })),
   };
 }

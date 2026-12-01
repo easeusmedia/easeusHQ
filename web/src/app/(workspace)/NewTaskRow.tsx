@@ -14,6 +14,7 @@ import { Checkbox } from "./Checkbox";
 import { keepDraft, readDraft } from "./draft";
 import { Reveal } from "./Reveal";
 import { closeOnBackdrop } from "./dialog";
+import { isVideoWork } from "@/lib/workflow";
 
 type Project = { id: string; name: string; client: { id: string; name: string } };
 type Editor = { id: string; name: string };
@@ -67,6 +68,7 @@ export function NewTaskRow({
       deliveryDate: "",
       scheduledFor: "",
       rawLink: "",
+      finalLink: "",
       tagIds: [] as string[],
       internal: false,
     }),
@@ -141,6 +143,14 @@ export function NewTaskRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.success, blank]);
 
+  // raw footage for video work; anything else only has its final link. With
+  // no type picked yet, by the types offered: the design board's are all design
+  const picked = taskTags.filter((t) => f.tagIds.includes(t.id));
+  const video = isVideoWork(picked.length ? picked : taskTags);
+  const link = video
+    ? ({ field: "rawLink", label: "Raw footage Drive link", icon: "text-blue-400" } as const)
+    : ({ field: "finalLink", label: "Final or Drive link", icon: "text-emerald-400" } as const);
+
   // Built by hand rather than read off the DOM: most of what's picked lives
   // in chips and popovers, not form controls, and a popover that has closed
   // has taken its inputs with it.
@@ -163,7 +173,8 @@ export function NewTaskRow({
     data.set("dueDate", f.dueDate);
     data.set("deliveryDate", f.internal ? "" : f.deliveryDate);
     data.set("scheduledFor", f.scheduledFor);
-    data.set("rawLink", f.rawLink);
+    // only the one on screen: the other may be from a type picked before
+    data.set(link.field, f[link.field]);
     data.set("editingNotes", f.notes);
     data.set("tagsPresent", "1");
     for (const id of f.tagIds) data.append("tagIds", id);
@@ -317,14 +328,15 @@ export function NewTaskRow({
               </span>
             )}
             {/* in view, not under "⋯": most tasks start from raw files on
-                Drive (Abhishek, 28 Nov 2026) */}
-            <label className={`${pill(!!f.rawLink)} min-w-0 cursor-text`}>
-              <Link2 size={12} className="shrink-0 text-blue-400" />
+                Drive (Abhishek, 28 Nov 2026); for work other than video,
+                its final link (1 Dec 2026) */}
+            <label className={`${pill(!!f[link.field])} min-w-0 cursor-text`}>
+              <Link2 size={12} className={`shrink-0 ${link.icon}`} />
               <input
-                value={f.rawLink}
-                onChange={(e) => set({ rawLink: e.target.value })}
-                placeholder="Raw footage Drive link"
-                aria-label="Raw footage Drive link"
+                value={f[link.field]}
+                onChange={(e) => set({ [link.field]: e.target.value })}
+                placeholder={link.label}
+                aria-label={link.label}
                 className="w-40 bg-transparent text-xs text-foreground outline-none! placeholder:text-muted"
               />
             </label>

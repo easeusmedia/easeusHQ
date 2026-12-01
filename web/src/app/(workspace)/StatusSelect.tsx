@@ -3,15 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { topLayer, usePopover, useCloseOnScroll } from "./popover";
 import { useRouter } from "next/navigation";
-import { ChevronDown, CheckCircle2, Copy } from "lucide-react";
+import { ChevronDown, CheckCircle2 } from "lucide-react";
 import { moveTask } from "./actions";
 import { linkProblem, pickLink } from "@/lib/links";
 import { STATUS_STYLE, extraFieldFor } from "./TaskCard";
 import { stageLabel, stageMeaning } from "@/lib/stages";
-import { copyFrameioFileToDrive, frameioFileForTask, type DeliverableFile } from "./actions";
+import { FrameioOffer, useFrameioCopy } from "./FrameioCopy";
 import type { TaskStatus } from "@/lib/workflow";
 import { closeOnBackdrop } from "./dialog";
-import { Checkbox } from "./Checkbox";
 import { GradePicker } from "./GradePicker";
 
 // Replaces the old "→ Editing" arrow-buttons with one dropdown per card —
@@ -51,18 +50,7 @@ export function StatusSelect({
   const [open, setOpen] = useState(false);
   const [pendingTo, setPendingTo] = useState<TaskStatus | null>(null);
   // what Frame.io has for this task, once the delivery prompt asks
-  const [fio, setFio] = useState<{
-    state: "idle" | "loading" | "ready" | "copying" | "copied" | "unavailable";
-    files?: DeliverableFile[];
-    // which of several files to deliver, by id
-    picked?: string[];
-    // which of them is being copied ("1 of 2")
-    step?: string;
-    why?: string;
-  }>({ state: "idle" });
-  // a copy carries on if the prompt is closed; opening it again shows that
-  // one rather than offering to start a second
-  const copying = useRef(false);
+  const offer = useFrameioCopy({ task: taskId });
   const [inputValue, setInputValue] = useState("");
   // a video's first review: the grade it's given, before the move goes through
   const [grading, setGrading] = useState(false);
@@ -112,46 +100,6 @@ export function StatusSelect({
     }
   }
 
-  // Offered only on delivery, and only when this task has a review link to
-  // copy from. Loaded when the prompt opens rather than up front — it's a
-  // round trip to Frame.io, and most status changes aren't deliveries.
-  async function offerFrameio() {
-    setFio({ state: "loading" });
-    const res = await frameioFileForTask(taskId);
-    if (res.error || !res.files?.length) return setFio({ state: "unavailable", why: res.error ?? "Nothing in that share." });
-    setFio({ state: "ready", files: res.files, picked: res.files.filter((f) => f.picked).map((f) => f.id) });
-  }
-
-  // One press does the whole delivery: copy every file picked across, then
-  // move the task with the link that came back. Splitting it into "copy" and
-  // then "confirm" made the person do the app's filing for it. It's only
-  // delivered once they're all in Drive: a share holding a trailer and its
-  // vertical format used to deliver on whichever was pressed, and the other
-  // never went (Abhishek, 1 Dec 2026).
-  async function copyAndDeliver(files: DeliverableFile[]) {
-    if (!pendingTo || !files.length || copying.current) return;
-    copying.current = true;
-    const failed = (why: string) => {
-      copying.current = false;
-      setFio((f) => ({ ...f, state: "ready", why }));
-    };
-    const urls: string[] = [];
-    for (const [i, file] of files.entries()) {
-      setFio((f) => ({ ...f, state: "copying", step: files.length > 1 ? `${i + 1} of ${files.length}` : undefined, why: undefined }));
-      const res: Awaited<ReturnType<typeof copyFrameioFileToDrive>> = await copyFrameioFileToDrive(taskId, file.id).catch(() => ({ error: "The copy didn't finish. Try again." }));
-      if (res.error || !res.url) return failed(`${files.length > 1 ? `${file.name}: ` : ""}${res.error ?? "No link came back."}`);
-      urls.push(res.url);
-    }
-    // the delivery carries the horizontal one's link, when there is one
-    const driveLink = urls[Math.max(0, files.findIndex((f) => !f.vertical))];
-    setInputValue(driveLink);
-    setFio((f) => ({ ...f, state: "copied" }));
-    const reason = await commit(pendingTo, { driveLink });
-    if (reason) return failed(reason);
-    copying.current = false;
-    dialogRef.current?.close();
-  }
-
   function pick(to: TaskStatus) {
     setOpen(false);
     setError(null);
@@ -161,13 +109,11 @@ export function StatusSelect({
       setPendingTo(to);
       setGrading(gradeIt);
       setGrade("");
-      if (!copying.current) {
-        setFio({ state: "idle" });
-        if (extra && to === "delivered_and_uploaded" && links.frameioLink) offerFrameio();
-      }
+      offer.open(!!extra && to === "delivered_and_uploaded" && !!links.frameioLink);
       // already has this link on file (e.g. resubmitting after a revision)
       // — prefill it instead of forcing a retype of the same link
-      const existing = extra && (extra.field === "frameioLink" || extra.field === "driveLink") ? links[extra.field] : null;
+      // (a design's one link may be on file as its review link)
+      const existing = extra && (extra.field === "frameioLink" || extra.field === "driveLink") ? (links[extra.field] ?? (workflow === "design" ? links.frameioLink : null)) : null;
       setInputValue(existing ?? "");
       dialogRef.current?.showModal();
       return;
@@ -222,12 +168,7 @@ export function StatusSelect({
   }
 
   const extraField = pendingTo ? extraFieldFor(pendingTo, workflow) : undefined;
-  // whether Frame.io is offering to do this delivery for them
-  const hasOffer = fio.state !== "idle" && fio.state !== "unavailable" && !!fio.files?.length;
-  const several = (fio.files?.length ?? 0) > 1;
-  const chosen = (fio.files ?? []).filter((f) => !several || fio.picked?.includes(f.id));
-  const pickFile = (id: string, on: boolean) =>
-    !copying.current && setFio((f) => ({ ...f, why: undefined, picked: on ? [...(f.picked ?? []), id] : f.picked?.filter((x) => x !== id) }));
+  const { hasOffer } = offer;
 
   // The "one more thing before this move" prompt (a Frame.io link on submit,
   // the final Drive link on delivery), and the place a refused move explains
@@ -270,55 +211,22 @@ export function StatusSelect({
               Required before moving this to {stageLabel(pendingTo!, workflow)}.
             </p>
 
-            {/* What Frame.io already has, offered as the whole answer: one
-                press copies it (every file ticked, when there are several)
-                and delivers. The team often re-renders
-                at full quality instead of shipping what's on Frame.io, so
-                it stays an offer — the size on screen is what gives away a
-                low-quality proxy — and pasting a link by hand is always
-                right there underneath. */}
-            {fio.state === "loading" && <p className="text-xs text-muted">Looking on Frame.io…</p>}
-            {/* why Frame.io has nothing to offer, so a broken connection isn't silent */}
-            {fio.state === "unavailable" && fio.why && <p className="text-xs text-muted">Frame.io: {fio.why}</p>}
-            {hasOffer && (
-              <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2/60 p-2.5">
-                {fio.files?.map((f) => {
-                  const about = (
-                    <div className="min-w-0 break-words">
-                      <p className="text-xs leading-snug">
-                        <span className="font-medium">{f.name}</span>
-                        <span className="text-muted">{f.size ? ` · ${(f.size / 1048576).toFixed(0)}MB` : ""}</span>
-                      </p>
-                      <p className="mt-0.5 text-[12px] leading-snug text-muted">
-                        {f.ready ? f.destination : "Frame.io is still processing this one."}
-                      </p>
-                    </div>
-                  );
-                  return several ? (
-                    <label key={f.id} className="flex cursor-pointer items-start gap-2">
-                      <Checkbox checked={!!fio.picked?.includes(f.id)} onChange={(on) => pickFile(f.id, on)} label={f.name} size={15} />
-                      {about}
-                    </label>
-                  ) : (
-                    <div key={f.id}>{about}</div>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => copyAndDeliver(chosen)}
-                  disabled={fio.state !== "ready" || !chosen.length || chosen.some((f) => !f.ready)}
-                  className="btn btn-sm btn-glow w-full disabled:opacity-60"
-                >
-                  <Copy size={12} />
-                  {fio.state === "copying"
-                    ? `Copying ${fio.step ? `${fio.step} ` : ""}to Drive…`
-                    : fio.state === "copied"
-                      ? "Delivering…"
-                      : `Copy ${chosen.length > 1 ? `${chosen.length} files ` : ""}to Drive and deliver`}
-                </button>
-                {fio.why && <p className="text-[12px] text-red-300">{fio.why}</p>}
-              </div>
-            )}
+            <FrameioOffer
+              offer={offer}
+              onCopy={(files) => {
+                // the grade goes with the delivery: without it the files were
+                // copied, then the move was refused for want of one
+                if (grading && !grade) return setError("Pick a grade for this video.");
+                offer.copy(files, async (driveLink) => {
+                  setInputValue(driveLink);
+                  if (grading) onGrade?.(grade);
+                  const reason = await commit(pendingTo!, { driveLink, ...(grading ? { grade } : {}) });
+                  if (reason && grading) onGrade?.(null);
+                  if (!reason) dialogRef.current?.close();
+                  return reason;
+                });
+              }}
+            />
             {hasOffer && <p className="text-[12px] text-muted">Or, if you re-rendered it yourself:</p>}
             <input
               autoFocus={!hasOffer && !grading}

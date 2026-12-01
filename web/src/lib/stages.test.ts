@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateChangeAction, movedByHand, parseDateChange, parseStageChange, stageChangeAction } from "./stages.ts";
+import { cardLink, dateChangeAction, movedByHand, parseDateChange, parseStageChange, stageChangeAction } from "./stages.ts";
 
 test("a stage change survives a round trip, with or without Notion's mark", () => {
   assert.equal(stageChangeAction("queued", "editing"), "queued → editing");
@@ -42,4 +42,15 @@ test("a date change survives a round trip and is never read as a stage move", ()
   assert.deepEqual(parseDateChange(dateChangeAction("delivery", "2026-11-12", null)), { kind: "delivery", from: "2026-11-12", to: null });
   assert.equal(parseStageChange(moved), null);
   assert.equal(parseDateChange("editing → sent_for_approval"), null);
+});
+
+test("a card's link: its stage's for a video, the one link for anything else", () => {
+  const links = { rawLink: "raw", frameioLink: "fio", driveLink: "drive" };
+  const video = { workflow: "video", tags: [{ name: "Reel" }], ...links };
+  assert.deepEqual(cardLink({ ...video, status: "editing" }), { href: "raw", label: "Raw" });
+  assert.deepEqual(cardLink({ ...video, status: "sent_for_approval" }), { href: "fio", label: "Frame.io" });
+  const design = { workflow: "design", tags: [{ name: "Thumbnail" }], ...links };
+  for (const status of ["queued", "sent_for_approval", "delivered_and_uploaded"] as const) assert.deepEqual(cardLink({ ...design, status }), { href: "drive", label: "Final link" });
+  assert.deepEqual(cardLink({ ...design, driveLink: null, status: "sent_for_approval" }), { href: "fio", label: "Review link" });
+  assert.deepEqual(cardLink({ ...design, driveLink: null, frameioLink: null, status: "queued" }).href, null);
 });

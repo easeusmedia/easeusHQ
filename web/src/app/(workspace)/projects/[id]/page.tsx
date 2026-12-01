@@ -2,7 +2,7 @@ import { PrefetchLink as Link } from "@/app/(workspace)/PrefetchLink";
 import { redirect, notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { isFounder, isLead, setsUp } from "@/lib/scope";
+import { effectiveRole, isFounder, isLead, setsUp } from "@/lib/scope";
 import { getViewer } from "@/lib/viewer";
 import { deliveredAt } from "@/lib/delivered";
 import { indiaDay } from "@/lib/due";
@@ -16,7 +16,8 @@ import { stageLabel } from "@/lib/stages";
 import { InvoicePicker } from "../InvoicePicker";
 import { ActiveClient } from "../../clients/ActiveClient";
 import { clientBatches, newBatchKey } from "@/lib/invoiceBatches";
-import { fileIn, finalLink } from "@/lib/delivered";
+import { fileIn, finalLink, taskFinalLink } from "@/lib/delivered";
+import { needsGrade } from "@/lib/videoScore";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       include: {
         // newest first, for the task form's "latest few" project list
         client: { include: { projects: { orderBy: { createdAt: "desc" } } } },
-        assets: { orderBy: { sortOrder: "asc" }, include: { tags: { select: { id: true, name: true } }, task: { select: { id: true, title: true, originalTitle: true, status: true, workflow: true, frameioLink: true, assignedToId: true, assignedTo: { select: { name: true } } } } } },
+        assets: { orderBy: { sortOrder: "asc" }, include: { tags: { select: { id: true, name: true } }, task: { select: { id: true, title: true, originalTitle: true, status: true, workflow: true, frameioLink: true, driveLink: true, inspectionGrade: true, assignedToId: true, assignedTo: { select: { name: true } } } } } },
         tasks: {
           orderBy: { createdAt: "desc" },
           include: { tags: true },
@@ -151,7 +152,14 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           dueDate: a.dueDate?.toISOString().slice(0, 10) ?? null,
           draftDate: a.draftDate?.toISOString().slice(0, 10) ?? null,
           delivered: finalLink(a.link) ? { on: a.deliveredAt ? indiaDay(a.deliveredAt) : null } : null,
-          task: a.task ? { id: a.task.id, title: a.task.title, delivered: a.task.status === "delivered_and_uploaded", stage: stageLabel(a.task.status, a.task.workflow), review: a.task.frameioLink, original: a.task.originalTitle, by: a.task.assignedTo?.name ?? null, deliveredOn: delivered.get(a.task.id) ? indiaDay(delivered.get(a.task.id)!) : null } : null,
+          approve: finalLink(a.link)
+            ? null
+            : {
+                ready: !!taskFinalLink(a.task),
+                review: [a.task?.frameioLink, a.link].some((l) => !!l && !finalLink(l)),
+                grade: !!a.task && needsGrade(a.task, "delivered_and_uploaded", effectiveRole(me)),
+              },
+          task: a.task ? { id: a.task.id, title: a.task.title, delivered: a.task.status === "delivered_and_uploaded", stage: stageLabel(a.task.status, a.task.workflow), review: a.task.frameioLink ?? a.task.driveLink, original: a.task.originalTitle, by: a.task.assignedTo?.name ?? null, deliveredOn: delivered.get(a.task.id) ? indiaDay(delivered.get(a.task.id)!) : null } : null,
         }))}
         delivered={deliveredFiles.map((t) => ({
           id: t.id,

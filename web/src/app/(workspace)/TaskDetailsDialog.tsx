@@ -14,7 +14,7 @@ import { useNewProject } from "./useNewProject";
 import { Reveal } from "./Reveal";
 import { daysLate, finishedLate, handoffUnknown } from "@/lib/due";
 import { DatePicker } from "./DatePicker";
-import type { Role } from "@/lib/workflow";
+import { isVideoWork, type Role } from "@/lib/workflow";
 import { StageTrail } from "./StageTrail";
 import type { TaskCardData } from "./TaskCard";
 import { Checkbox } from "./Checkbox";
@@ -114,6 +114,15 @@ export const TaskDetailsDialog = forwardRef<{ open: () => void }, {
   // once it's delivered, the raw files and the Frame.io review are deleted:
   // the final Drive link is the only file left to show
   const delivered = task.status === "delivered_and_uploaded";
+  // by the types picked now, so changing them changes the links asked for
+  const kinds = taskTags.filter((t) => tagIds.includes(t.id));
+  const video = isVideoWork(kinds.length ? kinds : task.tags, task.workflow);
+  const finalLabel = video ? "Final Drive" : "Final link";
+  const finalPlaceholder = video ? "Google Drive link" : "Final or Drive link";
+  // the link its assignee hands it in with
+  const handIn = video
+    ? { field: "frameioLink", label: "Frame.io", value: task.frameioLink }
+    : { field: "driveLink", label: "Final link", value: task.driveLink ?? task.frameioLink };
   const isAssignee = task.assignedTo?.id === actingUserId || !!task.shares?.length;
   // only while it's actually under review — that's the one window an
   // editor has anything to fix on their own submission
@@ -378,13 +387,22 @@ export const TaskDetailsDialog = forwardRef<{ open: () => void }, {
                       {/* saving reads the raw link whether or not it's shown,
                           so it rides along unchanged rather than being wiped */}
                       <input type="hidden" name="rawLink" value={task.rawLink ?? ""} />
-                      <LinkRow icon={<FolderCheck size={13} className="text-emerald-400" />} label="Final Drive" name="driveLink" value={task.driveLink} placeholder="Google Drive link" />
+                      <LinkRow icon={<FolderCheck size={13} className="text-emerald-400" />} label={finalLabel} name="driveLink" value={task.driveLink} placeholder={finalPlaceholder} />
                     </>
                   ) : (
                     <>
-                      <LinkRow icon={<Link2 size={13} className="text-blue-400" />} label="Raw footage" name="rawLink" value={task.rawLink} placeholder="Google Drive link" />
-                      <LinkRow icon={<Clapperboard size={13} className="text-violet-400" />} label="Frame.io" name="frameioLink" value={task.frameioLink} placeholder="https://f.io/…" />
-                      <LinkRow icon={<FolderCheck size={13} className="text-emerald-400" />} label="Final Drive" name="driveLink" value={task.driveLink} placeholder="Google Drive link" />
+                      {/* raw footage and Frame.io for video work; on anything
+                          else only one it already has, so it can be opened or
+                          taken off (Abhishek, 1 Dec 2026) */}
+                      {video || task.rawLink ? (
+                        <LinkRow icon={<Link2 size={13} className="text-blue-400" />} label="Raw footage" name="rawLink" value={task.rawLink} placeholder="Google Drive link" />
+                      ) : (
+                        <input type="hidden" name="rawLink" value="" />
+                      )}
+                      {(video || task.frameioLink) && (
+                        <LinkRow icon={<Clapperboard size={13} className="text-violet-400" />} label={video ? "Frame.io" : "Review link"} name="frameioLink" value={task.frameioLink} placeholder="https://f.io/…" />
+                      )}
+                      <LinkRow icon={<FolderCheck size={13} className="text-emerald-400" />} label={finalLabel} name="driveLink" value={task.driveLink} placeholder={finalPlaceholder} />
                       {task.referenceLink !== null && (
                         <LinkRow icon={<BookOpen size={13} className="text-amber-400" />} label="Reference" name="referenceLink" value={task.referenceLink} />
                       )}
@@ -396,8 +414,8 @@ export const TaskDetailsDialog = forwardRef<{ open: () => void }, {
                 </div>
               </div>
             ) : (
-              // an editor sees everything but can only ever change the
-              // Frame.io link — the rest is ops' input, read-only here
+              // an editor sees everything but can only ever change the link
+              // they hand it in with — the rest is ops' input, read-only here
               <div className="col-span-2 flex flex-col gap-3">
                 {(task.assignedTo || task.dueDate) && (
                   <div className="flex items-center gap-2 text-sm text-muted">
@@ -417,7 +435,7 @@ export const TaskDetailsDialog = forwardRef<{ open: () => void }, {
                 <HandoffNote dueDate={task.dueDate} handedOffAt={task.handedOffAt} createdAt={task.createdAt} />
                 {delivered ? (
                   <div>
-                    <p className="mb-1 text-xs text-muted">Final Drive</p>
+                    <p className="mb-1 text-xs text-muted">{finalLabel}</p>
                     {task.driveLink ? (
                       <a href={task.driveLink} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-400 underline underline-offset-2">
                         {task.driveLink}
@@ -426,7 +444,7 @@ export const TaskDetailsDialog = forwardRef<{ open: () => void }, {
                       <p className="text-sm text-muted">None</p>
                     )}
                   </div>
-                ) : (
+                ) : (video || task.rawLink) && (
                 <div>
                   <p className="mb-1 text-xs text-muted">Raw footage</p>
                   {task.rawLink ? (
@@ -447,25 +465,25 @@ export const TaskDetailsDialog = forwardRef<{ open: () => void }, {
                 </p>
                 {canEditFrameio && editingFrameio ? (
                   <input
-                    name="frameioLink"
-                    defaultValue={task.frameioLink ?? ""}
-                    placeholder="Frame.io link"
+                    name={handIn.field}
+                    defaultValue={handIn.value ?? ""}
+                    placeholder={video ? "Frame.io link" : finalPlaceholder}
                     autoFocus
                     className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm"
                   />
                 ) : (
-                  !delivered && (canEditFrameio || task.frameioLink) && (
+                  !delivered && (canEditFrameio || handIn.value) && (
                     <div className="group/link">
-                      <p className="mb-1 text-xs text-muted">Frame.io</p>
+                      <p className="mb-1 text-xs text-muted">{handIn.label}</p>
                       <div className="flex items-center gap-2">
-                        {task.frameioLink ? (
+                        {handIn.value ? (
                           <a
-                            href={task.frameioLink}
+                            href={handIn.value}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="min-w-0 truncate text-sm text-blue-400 underline underline-offset-2"
                           >
-                            {task.frameioLink}
+                            {handIn.value}
                           </a>
                         ) : (
                           <p className="text-sm text-muted">None</p>
@@ -474,7 +492,7 @@ export const TaskDetailsDialog = forwardRef<{ open: () => void }, {
                           <button
                             type="button"
                             onClick={() => setEditingFrameio(true)}
-                            title="Edit Frame.io link"
+                            title={`Edit the ${handIn.label === "Frame.io" ? "Frame.io" : "final"} link`}
                             className="shrink-0 text-muted opacity-0 transition-opacity hover:text-foreground group-hover/link:opacity-100 pointer-coarse:opacity-100"
                           >
                             <Pencil size={12} />

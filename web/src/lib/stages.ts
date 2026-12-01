@@ -1,4 +1,4 @@
-import { workflowOf, type TaskStatus } from "./workflow.ts";
+import { isVideoWork, workflowOf, type TaskStatus } from "./workflow.ts";
 
 // How every task stage is labelled and coloured, in one plain module so
 // both client and server components can read it. It used to live in
@@ -58,6 +58,15 @@ export const STAGE: Record<
     link: { field: "driveLink", label: "Drive" },
   },
 };
+
+// The link to open from a task's card: its stage's own, or the one link of
+// work that isn't video
+type Linked = { status: TaskStatus; workflow?: string | null; tags: { name: string }[]; rawLink: string | null; frameioLink: string | null; driveLink: string | null };
+export function cardLink(task: Linked): { href: string | null; label: string } {
+  if (!isVideoWork(task.tags, task.workflow)) return { href: task.driveLink ?? task.frameioLink, label: task.driveLink ? "Final link" : "Review link" };
+  const { field, label } = STAGE[task.status].link;
+  return { href: task[field], label };
+}
 
 // A stage's name in a task's own workflow: a design's "In progress" and
 // "Final export ready", a to-do's "To do" and "Done"

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALL_STATUSES, IN_PROGRESS, PART_DONE, availableStatuses, canTransition, nextStatuses } from "./workflow.ts";
+import { ALL_STATUSES, availableStatuses, canTransition, IN_PROGRESS, isVideoWork, nextStatuses, PART_DONE } from "./workflow.ts";
 import { stageLabel } from "./stages.ts";
 
 test("the assigned editor can carry their own task through their 3 stages", () => {
@@ -88,4 +88,22 @@ test("a design moves through its own five stages, and a to-do through two", () =
 test("every stage is in progress or part done, exactly one", () => {
   for (const s of ALL_STATUSES) assert.equal(Number(IN_PROGRESS.includes(s)) + Number(PART_DONE.includes(s)), 1, s);
   assert.deepEqual(PART_DONE, ["final_export_ready", "delivered_and_uploaded"]);
+});
+
+test("raw footage and Frame.io are for video work only", () => {
+  const kind = (name: string, workflow?: string) => ({ name, workflow });
+  assert.equal(isVideoWork([kind("Reel", "video")]), true);
+  assert.equal(isVideoWork([kind("Thumbnail", "design")]), false);
+  assert.equal(isVideoWork([kind("Audio engineering", "todo")]), false);
+  // ticked off like a to-do, but still a video
+  assert.equal(isVideoWork([kind("Home Video", "todo")]), true);
+  // the type picked now, not how the task moved before
+  assert.equal(isVideoWork([kind("Thumbnail", "design")], "video"), false);
+  // any of several
+  assert.equal(isVideoWork([kind("Thumbnail", "design"), kind("Reel", "video")]), true);
+  // none picked yet, or only their names known (a card): by how it moves
+  assert.equal(isVideoWork([]), true);
+  assert.equal(isVideoWork([kind("Thumbnail")], "design"), false);
+  assert.equal(isVideoWork([kind("Reel")], "video"), true);
+  assert.equal(isVideoWork([], "todo"), false);
 });

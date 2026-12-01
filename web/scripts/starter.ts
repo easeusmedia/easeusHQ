@@ -57,8 +57,9 @@ async function load() {
       prisma.boardField.createMany({ data: s.fields }),
       prisma.fieldOption.createMany({ data: s.options }),
       prisma.stageMessage.createMany({ data: s.messages }),
-      // the developer account: it sees everything, and can View as anyone
-      prisma.user.create({ data: { name: "Developer", email: DEVELOPER, role: "core", passwordHash: hashPassword(password), team: { connect: { slug: "production" } } } }),
+      // the developer account: it sees everything, and can View as anyone; in
+      // every department, as the kinds of work it can pick go by department
+      prisma.user.create({ data: { name: "Developer", email: DEVELOPER, role: "core", passwordHash: hashPassword(password), team: { connect: { slug: "production" } }, departments: { connect: s.teams.map((t: { id: string }) => ({ id: t.id })) } } }),
     ]);
     console.log("Added the departments, roles, tags and boards.");
   }
