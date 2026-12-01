@@ -178,7 +178,7 @@ function Problem({ Icon, title, names, children }: { Icon: typeof Copy; title: s
 // and leads nobody on them can be reached on even after their links were
 // read (they can't go on to Ready to reach out until an email, Instagram or
 // LinkedIn is added).
-export function ImportLeads({ board }: { board: BoardData }) {
+export function ImportLeads({ board, ownerId = null }: { board: BoardData; ownerId?: string | null }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -330,7 +330,7 @@ export function ImportLeads({ board }: { board: BoardData }) {
       if (!live()) break;
       setBusy({ step: "import", at: sent, of: total });
       const late = b.leads.filter((l) => unread.includes(l.title)).map((l) => l.title);
-      const res: Awaited<ReturnType<typeof importLeads>> = await importLeads(board.id, b.leads, b.twice, late, ids).catch(() => ({ error: OFFLINE }));
+      const res: Awaited<ReturnType<typeof importLeads>> = await importLeads(board.id, b.leads, b.twice, late, ids, ownerId).catch(() => ({ error: OFFLINE }));
       if (res.error) {
         failed.push(res.error);
         stop = i;

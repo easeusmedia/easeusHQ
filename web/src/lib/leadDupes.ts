@@ -2,6 +2,8 @@ import { prisma } from "./prisma.ts";
 import { channelPath } from "./channelCountry.ts";
 import type { Contact } from "./space.ts";
 import { isPlaceholder } from "./space.ts";
+import { seesLead } from "./scope.ts";
+import { contactTerms, haystack, linkTerms, parseQuery, searchLeads } from "./leadSearch.ts";
 export { NEEDS_CONTACT, reachable } from "./space.ts";
 
 // Duplicate leads (Abhishek, 28 Nov 2026: people adding leads for an
@@ -91,10 +93,18 @@ export function channelsOfValues(values: unknown): string[] {
   );
 }
 
-// The lead already there, as the warning names it
+// who's asking: Level 1 sees everyone's leads, the rest theirs (lib/scope seesLead)
+type Asker = { id: string; role: string; email?: string | null };
+
+// The lead already there, as the warning names it. Someone else's (hidden:
+// Abhishek, 1 Dec 2026) says only its name and that it's taken: never whose,
+// where or how it's going.
 export type SameLead = {
   id: string;
   title: string;
+  hidden: boolean;
+  // theirs: they have it
+  mine: boolean;
   // Leadwell › Podcast, and the stage it's in there (Dead leads among them)
   where: string;
   stage: string;
@@ -107,8 +117,8 @@ export type SameLead = {
 
 const likeSafe = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-// The Sales leads already holding any of these channels (but `except`)
-export async function sameChannel(channels: string[], except?: string): Promise<SameLead[]> {
+// The Sales leads already holding any of these channels (but `except`), as the asker may know them
+export async function sameChannel(channels: string[], asker: Asker, except?: string): Promise<SameLead[]> {
   // ponytail: a one- or two-letter name isn't looked up (it would read every Sales lead); a rare Instagram name that short goes unchecked
   const bare = (k: string) => k.replace(/^(?:yt|ig):/, "").replace(/^@|^channel\//, "");
   const keys = new Set(channels.map((c) => c.toLowerCase()).filter((k) => bare(k).length >= 3));
@@ -122,12 +132,17 @@ export async function sameChannel(channels: string[], except?: string): Promise<
     SELECT l.id, l.values FROM "Lead" l JOIN "Space" s ON s.id = l."boardId"
     WHERE s."teamId" = ${team.id} AND lower(l.values::text) LIKE ANY(${names}::text[])`;
   const ids = rows.filter((r) => r.id !== except && channelsOfValues(r.values).some((k) => keys.has(k))).map((r) => r.id);
+  return known(ids.slice(0, 10), team, asker);
+}
+
+// These leads as the asker may know them, oldest first
+async function known(ids: string[], team: { id: string; slug: string }, asker: Asker): Promise<SameLead[]> {
   if (!ids.length) return [];
   const [leads, spaces] = await Promise.all([
     prisma.lead.findMany({
-      where: { id: { in: ids.slice(0, 10) } },
+      where: { id: { in: ids } },
       orderBy: { createdAt: "asc" },
-      select: { id: true, title: true, createdAt: true, boardId: true, stage: { select: { name: true } }, createdBy: { select: { name: true } }, assignedTo: { select: { name: true } } },
+      select: { id: true, title: true, createdAt: true, boardId: true, assignedToId: true, board: { select: { team: { select: { slug: true } } } }, stage: { select: { name: true } }, createdBy: { select: { name: true } }, assignedTo: { select: { name: true } } },
     }),
     prisma.space.findMany({ where: { teamId: team.id }, select: { id: true, name: true, slug: true, parentId: true } }),
   ]);
@@ -138,11 +153,14 @@ export async function sameChannel(channels: string[], except?: string): Promise<
     return out;
   };
   return leads.map((l) => {
+    if (!seesLead(asker, l)) return { id: "", title: l.title, hidden: true, mine: false, where: "", stage: "", addedBy: "", addedOn: "", assignedTo: null, href: "" };
     const up = chain(l.boardId);
     const board = up.pop();
     return {
       id: l.id,
       title: l.title,
+      hidden: false,
+      mine: l.assignedToId === asker.id,
       where: [...up, ...(board ? [board] : [])].map((s) => s.name).join(" › "),
       stage: l.stage.name,
       addedBy: l.createdBy.name,
@@ -153,8 +171,50 @@ export async function sameChannel(channels: string[], except?: string): Promise<
   });
 }
 
+// Leadwell's search (Abhishek, 1 Dec 2026): before adding a lead they look
+// for its channel's name, and are told if it's already registered anywhere
+// in Sales (every Leadwell tab, every outreach board, Dead leads too), by
+// them or by someone else. By what a channel goes by only: the lead's name,
+// its podcast's, its links and its people's YouTube and Instagram, never
+// anyone's email, number or notes. At least three letters, five answers.
+export async function registered(input: string, asker: Asker): Promise<SameLead[]> {
+  const q = parseQuery(input.slice(0, 300));
+  if (!q || q.compact.length < 3) return [];
+  const team = await prisma.team.findUnique({ where: { slug: "sales" }, select: { id: true, slug: true } });
+  if (!team) return [];
+  // the database finds the leads with these words (or them run together)
+  // somewhere, so only those few are read; then the app's own search decides
+  const words = q.tokens.map((t) => `%${likeSafe(t)}%`);
+  const together = `%${likeSafe(q.compact)}%`;
+  type Row = { id: string; title: string; podcast: string | null; values: unknown };
+  const near = await prisma.$queryRaw<Row[]>`
+    SELECT l.id, l.title, l.vars->>'Podcast' AS podcast, l.values FROM "Lead" l JOIN "Space" s ON s.id = l."boardId"
+    WHERE s."teamId" = ${team.id} AND (
+      lower(concat_ws(' ', l.title, l.vars->>'Podcast', l.values::text)) LIKE ALL(${words}::text[])
+      OR regexp_replace(lower(concat_ws('', l.title, l.vars->>'Podcast')), '[^a-z0-9]+', '', 'g') LIKE ${together}
+      OR regexp_replace(lower(l.values::text), '[^a-z0-9]+', '', 'g') LIKE ${together})
+    LIMIT 200`;
+  const goesBy = (r: Row) => {
+    const lists = Object.values((r.values ?? {}) as Record<string, unknown>).filter(Array.isArray).flat().filter((x): x is Record<string, unknown> => !!x && typeof x === "object");
+    const links = lists.filter((x) => typeof x.url === "string").map((x) => ({ label: "", url: x.url as string }));
+    const people = lists.filter((x) => Array.isArray(x.channels)).map((x) => ({ id: "", name: "", role: "", channels: (x.channels as Contact["channels"]).filter((c) => c?.kind === "youtube" || c?.kind === "instagram") }));
+    return haystack([r.title, r.podcast, ...linkTerms(links), ...contactTerms(people)]);
+  };
+  let hits = searchLeads(near, goesBy, input);
+  // none: an accent or a typo in the name; every name, and only the names, is read
+  if (!hits.length) {
+    const names = await prisma.$queryRaw<Row[]>`
+      SELECT l.id, l.title, l.vars->>'Podcast' AS podcast, '{}'::jsonb AS values FROM "Lead" l JOIN "Space" s ON s.id = l."boardId" WHERE s."teamId" = ${team.id}`;
+    hits = searchLeads(names, goesBy, input);
+  }
+  const order = hits.slice(0, 5).map((h) => h.id);
+  // hidden ones carry no id, so each is asked for on its own, to keep the best match first
+  return (await Promise.all(order.map((id) => known([id], team, asker)))).flat();
+}
+
 // One line saying which lead it is, for an error or the MCP
 export function sameLine(s: SameLead): string {
+  if (s.hidden) return `"${s.title}" is already registered to someone else`;
   const on = new Date(s.addedOn).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
   return `"${s.title}" in ${s.where} (${s.stage}), added by ${s.addedBy} on ${on}${s.assignedTo ? `, with ${s.assignedTo}` : ""}`;
 }

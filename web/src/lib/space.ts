@@ -248,7 +248,8 @@ export type LeadEventData = {
   createdAt: string;
 };
 // a section or portal shown as a card on its parent's page
-export type SpaceCard = { id: string; name: string; slug: string; kind: SpaceKind; href: string; children: number; leads: number };
+// (boards: a Sales market's, each with how many leads, opened straight from its card)
+export type SpaceCard = { id: string; name: string; slug: string; kind: SpaceKind; href: string; children: number; leads: number; boards?: { id: string; name: string; href: string; leads: number }[] };
 
 // ---- The move rule ----
 // One step forward is free. Going back, or jumping ahead past a stage,

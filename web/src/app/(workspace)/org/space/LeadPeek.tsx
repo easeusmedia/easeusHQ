@@ -32,7 +32,8 @@ type Status = "saving" | "saved" | { error: string } | null;
 // contacts), and last its messages, day by day; along the bottom, delete,
 // who added it, and Close. History slides open beside it. Open while `lead`
 // is set; closing calls onClose. Every change saves as it's made.
-export function LeadPeek({ lead, board, people, targets = [], onClose, onTrack }: { lead: LeadData | null; board: BoardData; people: Person[]; canBuild: boolean; targets?: OutreachBoard[]; onClose: () => void; onTrack: (id: string, change: MarkChange) => void }) {
+// canAssign: may give it to someone else (its person's own lead: only Level 1).
+export function LeadPeek({ lead, board, people, canAssign = true, targets = [], onClose, onTrack }: { lead: LeadData | null; board: BoardData; people: Person[]; canAssign?: boolean; canBuild: boolean; targets?: OutreachBoard[]; onClose: () => void; onTrack: (id: string, change: MarkChange) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   // the last lead stays drawn while the window fades out
   const [shown, setShown] = useState(lead);
@@ -74,7 +75,7 @@ export function LeadPeek({ lead, board, people, targets = [], onClose, onTrack }
       }`}
     >
       {shown && (
-        <LeadPage key={`${shown.id}:${opens}`} lead={shown} open={open} board={board} people={people} targets={targets} history={history} onHistory={() => setHistory((h) => !h)} full={full} onFull={() => setFull((f) => !f)} close={() => ref.current?.close()} onDeleted={onClose} onTrack={onTrack} />
+        <LeadPage key={`${shown.id}:${opens}`} lead={shown} open={open} board={board} people={people} canAssign={canAssign} targets={targets} history={history} onHistory={() => setHistory((h) => !h)} full={full} onFull={() => setFull((f) => !f)} close={() => ref.current?.close()} onDeleted={onClose} onTrack={onTrack} />
       )}
     </dialog>
   );
@@ -85,6 +86,7 @@ function LeadPage({
   open,
   board,
   people,
+  canAssign,
   targets,
   history,
   onHistory,
@@ -98,6 +100,7 @@ function LeadPage({
   open: boolean;
   board: BoardData;
   people: Person[];
+  canAssign: boolean;
   targets: OutreachBoard[];
   history: boolean;
   onHistory: () => void;
@@ -441,16 +444,18 @@ function LeadPage({
               </>
             )}
           </Menu>
-          <Dropdown
-            pill={{ icon: <User size={12} className="text-emerald-400" /> }}
-            value={assignee}
-            placeholder="Assignee"
-            onChange={assign}
-            options={[
-              ...people.map((p) => ({ value: p.id, label: p.name })),
-              ...(lead.assignedTo && !people.some((p) => p.id === lead.assignedTo!.id) ? [{ value: lead.assignedTo.id, label: lead.assignedTo.name }] : []),
-            ]}
-          />
+          {canAssign && (
+            <Dropdown
+              pill={{ icon: <User size={12} className="text-emerald-400" /> }}
+              value={assignee}
+              placeholder="Assignee"
+              onChange={assign}
+              options={[
+                ...people.map((p) => ({ value: p.id, label: p.name })),
+                ...(lead.assignedTo && !people.some((p) => p.id === lead.assignedTo!.id) ? [{ value: lead.assignedTo.id, label: lead.assignedTo.name }] : []),
+              ]}
+            />
+          )}
           {/* who handed it to whom is in History, with every hand-off (not repeated up here) */}
         </span>
         </div>

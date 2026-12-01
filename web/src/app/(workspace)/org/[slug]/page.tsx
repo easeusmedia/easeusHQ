@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getViewer } from "@/lib/viewer";
-import { buildsDepartment, isLead, seesClients } from "@/lib/scope";
+import { buildsDepartment, isLead, leadWhere, seesClients } from "@/lib/scope";
 import { getRealUserId } from "@/lib/auth";
 import { visibleDepartments } from "../departments";
 import { DepartmentHead } from "../DepartmentHead";
@@ -34,10 +34,10 @@ export default async function DepartmentPage({ params, searchParams }: { params:
     return (
       <>
         {head}
-        <SalesHome teamId={department.id} team={slug} notices={seesClients(viewer) ? undefined : { forId: viewer.id, real: (await getRealUserId()) === viewer.id, canForward: isLead(viewer) }} />
+        <SalesHome teamId={department.id} team={slug} viewer={viewer} notices={seesClients(viewer) ? undefined : { forId: viewer.id, real: (await getRealUserId()) === viewer.id, canForward: isLead(viewer) }} />
       </>
     );
-  const [cards, templates] = await Promise.all([childCards(department.id, null, base), templatesOf(department.id, "portal")]);
+  const [cards, templates] = await Promise.all([childCards(department.id, null, base, leadWhere(viewer)), templatesOf(department.id, "portal")]);
   return (
     <>
       {head}

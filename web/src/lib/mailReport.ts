@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 import { prisma } from "./prisma";
+import { isFounder } from "./scope";
 import { period, type Range } from "./mailPeriod";
 export { RANGES, type Range } from "./mailPeriod";
 
@@ -19,18 +20,24 @@ const noInbox = Prisma.sql`not exists (select 1 from "MailMessage" m0 where m0.o
 // number here counts only emails to and from them ("only those we've added
 // as leads", 9 Oct 2026), and a lead added later brings its earlier emails in.
 const LEAD_EMAIL = "[^\\s\"'<>,;:]+@[^\\s\"'<>,;:]+\\.[a-z]{2,}";
-export const LEADS = Prisma.sql`(select lower((regexp_matches(l.values::text, ${LEAD_EMAIL}, 'gi'))[1]) from "Lead" l)`;
+// Whose leads (Abhishek, 1 Dec 2026): everyone's for Level 1 (owner null),
+// only the ones they see for anyone else (as lib/scope leadWhere has it).
+// And one alias or all of them. Every number asks for both.
+export type By = { alias: string | null; owner: string | null };
+export const mailBy = (viewer: { id: string; role: string; email?: string | null }, alias: string | null = null): By => ({ alias, owner: isFounder(viewer) ? null : viewer.id });
+export const leadsOf = (owner: string | null) =>
+  Prisma.sql`(select lower((regexp_matches(l.values::text, ${LEAD_EMAIL}, 'gi'))[1]) from "Lead" l ${owner ? Prisma.sql`where l."assignedToId" = ${owner}` : Prisma.empty})`;
 
 // leads only, and one alias or all of them: tracked emails by their From,
 // inbox messages by From when sent and To when received
-const trackedBy = (alias: string | null, t = Prisma.sql`t`, leads = LEADS) =>
+const trackedBy = ({ alias, owner }: By, t = Prisma.sql`t`, leads = leadsOf(owner)) =>
   Prisma.sql`and ${t}."to" in ${leads} ${alias ? Prisma.sql`and ${t}."from" = ${alias}` : Prisma.empty}`;
 // A query that asks about leads more than once works their addresses out
 // once (each pass reads every lead), as this CTE, then names it (LEADS_ONCE)
-const WITH_LEADS = Prisma.sql`leads as materialized (select distinct x.e from ${LEADS} as x(e))`;
+const withLeads = (owner: string | null) => Prisma.sql`leads as materialized (select distinct x.e from ${leadsOf(owner)} as x(e))`;
 const LEADS_ONCE = Prisma.sql`(select e from leads)`;
-const inboxBy = (alias: string | null) =>
-  Prisma.sql`and (case when m.outgoing then m."to" else m."from" end) in ${LEADS} ${
+const inboxBy = ({ alias, owner }: By) =>
+  Prisma.sql`and (case when m.outgoing then m."to" else m."from" end) in ${leadsOf(owner)} ${
     alias ? Prisma.sql`and ((m.outgoing and m."from" = ${alias}) or (not m.outgoing and m."to" = ${alias}))` : Prisma.empty
   }`;
 
@@ -54,11 +61,11 @@ const ONLY: Record<ActivityTab, Prisma.Sql> = {
   insights: Prisma.sql`a.kind = 'insight'`,
 };
 
-export async function activity(alias: string | null, limit = 60, before?: Date, tab: ActivityTab = "all"): Promise<Activity[]> {
+export async function activity(who: By, limit = 60, before?: Date, tab: ActivityTab = "all"): Promise<Activity[]> {
   const until = before ?? new Date(Date.now() + DAY);
-  const by = trackedBy(alias, Prisma.sql`t`, LEADS_ONCE);
+  const by = trackedBy(who, Prisma.sql`t`, LEADS_ONCE);
   const rows = await prisma.$queryRaw<(Omit<Activity, "at"> & { at: Date })[]>`
-    with ${WITH_LEADS}
+    with ${withLeads(who.owner)}
     select * from (
       select e.kind, e.at, t.id "mailId", t."to", t.subject,
         (row_number() over (partition by e."mailId", e.kind order by e.at))::int nth,
@@ -111,9 +118,9 @@ export type EmailRow = {
   bouncedAt: string | null;
 };
 
-export function emails(alias: string | null, filter: EmailFilter, limit: number, offset = 0): Promise<EmailRow[]> {
+export function emails(by: By, filter: EmailFilter, limit: number, offset = 0): Promise<EmailRow[]> {
   const f = EMAIL_FILTERS[filter];
-  return emailsWhere(Prisma.sql`${f.where} ${trackedBy(alias)}`, f.order, limit, offset);
+  return emailsWhere(Prisma.sql`${f.where} ${trackedBy(by)}`, f.order, limit, offset);
 }
 
 async function emailsWhere(where: Prisma.Sql, order = Prisma.sql`t."sentAt" desc`, limit = 1, offset = 0): Promise<EmailRow[]> {
@@ -130,8 +137,8 @@ async function emailsWhere(where: Prisma.Sql, order = Prisma.sql`t."sentAt" desc
 export type MailStep = { kind: "sent" | "open" | "click" | "pdf" | "reply" | "bounce"; at: string; url: string | null; seconds: number | null };
 export type MailDetail = EmailRow & { threadId: string | null; steps: MailStep[] };
 
-export async function mailDetail(id: string): Promise<MailDetail | null> {
-  const [row] = await emailsWhere(Prisma.sql`t.id = ${id} ${trackedBy(null)}`);
+export async function mailDetail(id: string, { owner }: By): Promise<MailDetail | null> {
+  const [row] = await emailsWhere(Prisma.sql`t.id = ${id} ${trackedBy({ alias: null, owner })}`);
   if (!row) return null;
   const [thread, steps] = await Promise.all([
     prisma.trackedMail.findUnique({ where: { id }, select: { threadId: true } }),
@@ -154,11 +161,11 @@ export async function mailDetail(id: string): Promise<MailDetail | null> {
 
 export type LinkRow = { to: string; url: string; lastAt: string; clicks: number };
 
-export async function linkClicks(alias: string | null, limit = 500): Promise<LinkRow[]> {
+export async function linkClicks(by: By, limit = 500): Promise<LinkRow[]> {
   const rows = await prisma.$queryRaw<(Omit<LinkRow, "lastAt"> & { lastAt: Date })[]>`
     select t."to", t.links ->> e.link url, max(e.at) "lastAt", count(*)::int clicks
     from "MailEvent" e join "TrackedMail" t on t.id = e."mailId"
-    where e.kind = 'click' and e.counted ${trackedBy(alias)}
+    where e.kind = 'click' and e.counted ${trackedBy(by)}
     group by t."to", t.links ->> e.link order by max(e.at) desc limit ${limit}`;
   return rows.map((r) => ({ ...r, lastAt: r.lastAt.toISOString() }));
 }
@@ -167,24 +174,24 @@ export async function linkClicks(alias: string | null, limit = 500): Promise<Lin
 
 export type Rates = { sent: number; opened: number; withLinks: number; clicked: number; docsSent: number; docsViewed: number; replied: number; bounced: number };
 
-async function rates(alias: string | null, from: Date, to: Date): Promise<Rates> {
+async function rates(by: By, from: Date, to: Date): Promise<Rates> {
   const [r] = await prisma.$queryRaw<Rates[]>`
     select count(*)::int sent, count(*) filter (where t.opens > 0)::int opened,
       count(*) filter (where jsonb_array_length(t.links) > 0)::int "withLinks", count(*) filter (where t.clicks > 0)::int clicked,
       count(*) filter (where cardinality(t.docs) > 0)::int "docsSent",
       count(*) filter (where cardinality(t.docs) > 0 and exists (select 1 from "DocView" v where v."mailId" = t.id and not v.self))::int "docsViewed",
       count(*) filter (where t."repliedAt" is not null)::int replied, count(*) filter (where t."bouncedAt" is not null)::int bounced
-    from "TrackedMail" t where t."sentAt" >= ${from} and t."sentAt" < ${to} ${trackedBy(alias)}`;
+    from "TrackedMail" t where t."sentAt" >= ${from} and t."sentAt" < ${to} ${trackedBy(by)}`;
   return r;
 }
 
 type Inbox = { sent: number; recipients: number; received: number; senders: number };
 
-async function inbox(alias: string | null, from: Date, to: Date): Promise<Inbox> {
+async function inbox(by: By, from: Date, to: Date): Promise<Inbox> {
   const [r] = await prisma.$queryRaw<Inbox[]>`
     select count(*) filter (where m.outgoing)::int sent, count(distinct m."to") filter (where m.outgoing)::int recipients,
       count(*) filter (where not m.outgoing)::int received, count(distinct m."from") filter (where not m.outgoing)::int senders
-    from "MailMessage" m where m.at >= ${from} and m.at < ${to} ${inboxBy(alias)}`;
+    from "MailMessage" m where m.at >= ${from} and m.at < ${to} ${inboxBy(by)}`;
   return r;
 }
 
@@ -202,9 +209,9 @@ export type Replies = { replies: number; started: number; answered: number };
 // started, and of the conversations started in it, how many were answered
 // (the leads, and the conversations we started with them, worked out once:
 // 2.5 times faster than asking in each count, measured on live 21 Nov 2026)
-async function replies(alias: string | null, from: Date, to: Date): Promise<Replies> {
+async function replies({ alias, owner }: By, from: Date, to: Date): Promise<Replies> {
   const [r] = await prisma.$queryRaw<Replies[]>`
-    with ${WITH_LEADS},
+    with ${withLeads(owner)},
     f as materialized (
       select * from (${FIRSTS}) f0
       where f0.outgoing and f0."to" in ${LEADS_ONCE} ${alias ? Prisma.sql`and f0."from" = ${alias}` : Prisma.empty}
@@ -227,25 +234,27 @@ export type AliasSummary = { from: string; sent: number; replies: Replies; track
 // Sales' Email home asks on every render and live refresh, and a summary
 // takes a dozen queries: the numbers are held for a minute in Next's shared
 // cache, the start rounded to the minute so the key holds (as the calendar is)
-export const salesSummary = (since: Date) => cachedSummary(new Date(Math.floor(since.getTime() / 60_000) * 60_000).toISOString());
-const cachedSummary = unstable_cache(async (since: string) => summary(new Date(since)), ["mail-sales-summary"], { revalidate: 60 });
+// whose leads they're over (owner) is part of what they're held by
+export const salesSummary = (since: Date, { owner }: By) => cachedSummary(new Date(Math.floor(since.getTime() / 60_000) * 60_000).toISOString(), owner);
+const cachedSummary = unstable_cache(async (since: string, owner: string | null) => summary(new Date(since), owner), ["mail-sales-summary-by-owner"], { revalidate: 60 });
 
-async function summary(since: Date) {
+async function summary(since: Date, owner: string | null) {
+  const all = { alias: null, owner };
   const until = new Date(Date.now() + DAY);
   const [box, rep, tracked, sentBy, trackedBy2] = await Promise.all([
-    inbox(null, since, until),
-    replies(null, since, until),
-    rates(null, since, until),
-    prisma.$queryRaw<{ from: string; sent: number }[]>`select "from", count(*)::int sent from "MailMessage" where outgoing and at >= ${since} and "to" in ${LEADS} group by "from"`,
-    prisma.$queryRaw<{ from: string }[]>`select distinct "from" from "TrackedMail" where "sentAt" >= ${since} and "to" in ${LEADS}`,
+    inbox(all, since, until),
+    replies(all, since, until),
+    rates(all, since, until),
+    prisma.$queryRaw<{ from: string; sent: number }[]>`select "from", count(*)::int sent from "MailMessage" where outgoing and at >= ${since} and "to" in ${leadsOf(owner)} group by "from"`,
+    prisma.$queryRaw<{ from: string }[]>`select distinct "from" from "TrackedMail" where "sentAt" >= ${since} and "to" in ${leadsOf(owner)}`,
   ]);
   const names = [...new Set([...sentBy.map((a) => a.from), ...trackedBy2.map((a) => a.from)])].filter(Boolean);
   const perAlias: AliasSummary[] = await Promise.all(
     names.map(async (from) => ({
       from,
       sent: sentBy.find((a) => a.from === from)?.sent ?? 0,
-      replies: await replies(from, since, until),
-      tracked: await rates(from, since, until),
+      replies: await replies({ alias: from, owner }, since, until),
+      tracked: await rates({ alias: from, owner }, since, until),
     }))
   );
   return {
@@ -266,46 +275,47 @@ const bucket = (expr: Prisma.Sql) => Prisma.sql`case
 const fill = (rows: { b: number; n: number }[]) => WAIT_BUCKETS.map((_, i) => rows.find((r) => r.b === i)?.n ?? 0);
 
 // The Email page's charts, held for a minute like the summary
-export const performance = unstable_cache(async (alias: string | null, range: Range) => measure(alias, range), ["mail-performance"], { revalidate: 60 });
+export const performance = unstable_cache(async (by: By, range: Range) => measure(by, range), ["mail-performance-by-owner"], { revalidate: 60 });
 
-async function measure(alias: string | null, range: Range) {
+async function measure(by: By, range: Range) {
+  const { alias, owner } = by;
   const { start, end, prevStart, label, prevLabel } = period(range);
   const unit = range === "year" ? "month" : "day";
   const [now, before, box, boxBefore, byDay, heat, heatIn, firstOpen, respond, firstResponse, avgResponse, top] = await Promise.all([
-    rates(alias, start, end),
-    rates(alias, prevStart, start),
-    inbox(alias, start, end),
-    inbox(alias, prevStart, start),
+    rates(by, start, end),
+    rates(by, prevStart, start),
+    inbox(by, start, end),
+    inbox(by, prevStart, start),
     // sent and received per day (per month over a year), from the inbox,
     // or the tracker when the inbox isn't connected
     prisma.$queryRaw<{ d: string; sent: number; received: number; tracked: number }[]>`
       select to_char(d, 'YYYY-MM-DD') d, coalesce(sum(sent), 0)::int sent, coalesce(sum(received), 0)::int received, coalesce(sum(tracked), 0)::int tracked from (
         select date_trunc(${unit}, ${ist(Prisma.sql`m.at`)}) d, (m.outgoing)::int sent, (not m.outgoing)::int received, 0 tracked
-        from "MailMessage" m where m.at >= ${start} and m.at < ${end} ${inboxBy(alias)}
+        from "MailMessage" m where m.at >= ${start} and m.at < ${end} ${inboxBy(by)}
         union all
         select date_trunc(${unit}, ${ist(Prisma.sql`t."sentAt"`)}), 0, 0, 1 from "TrackedMail" t
-        where t."sentAt" >= ${start} and t."sentAt" < ${end} ${trackedBy(alias)}
+        where t."sentAt" >= ${start} and t."sentAt" < ${end} ${trackedBy(by)}
       ) x group by d order by d`,
     // when emails go out: weekday (0 Sunday) by hour
     prisma.$queryRaw<{ dow: number; h: number; n: number }[]>`
       select extract(dow from ${ist(Prisma.sql`at`)})::int dow, extract(hour from ${ist(Prisma.sql`at`)})::int h, count(*)::int n from (
-        select m.at from "MailMessage" m where m.outgoing and m.at >= ${start} and m.at < ${end} ${inboxBy(alias)}
+        select m.at from "MailMessage" m where m.outgoing and m.at >= ${start} and m.at < ${end} ${inboxBy(by)}
         union all
-        select t."sentAt" from "TrackedMail" t where t."sentAt" >= ${start} and t."sentAt" < ${end} ${trackedBy(alias)}
+        select t."sentAt" from "TrackedMail" t where t."sentAt" >= ${start} and t."sentAt" < ${end} ${trackedBy(by)}
           and ${noInbox}
       ) x group by 1, 2`,
     // and when they come in
     prisma.$queryRaw<{ dow: number; h: number; n: number }[]>`
       select extract(dow from ${ist(Prisma.sql`m.at`)})::int dow, extract(hour from ${ist(Prisma.sql`m.at`)})::int h, count(*)::int n
-      from "MailMessage" m where not m.outgoing and m.at >= ${start} and m.at < ${end} ${inboxBy(alias)} group by 1, 2`,
+      from "MailMessage" m where not m.outgoing and m.at >= ${start} and m.at < ${end} ${inboxBy(by)} group by 1, 2`,
     prisma.$queryRaw<{ b: number; n: number }[]>`
       select ${bucket(Prisma.sql`t."firstOpenAt" - t."sentAt"`)} b, count(*)::int n from "TrackedMail" t
-      where t."firstOpenAt" is not null and t."sentAt" >= ${start} and t."sentAt" < ${end} ${trackedBy(alias)} group by 1`,
+      where t."firstOpenAt" is not null and t."sentAt" >= ${start} and t."sentAt" < ${end} ${trackedBy(by)} group by 1`,
     // our answers: from an email received to our next email in its conversation
     prisma.$queryRaw<{ b: number; n: number }[]>`
       select ${bucket(Prisma.sql`r.wait`)} b, count(*)::int n from (
         select (select min(o.at) from "MailMessage" o where o."threadId" = m."threadId" and o.outgoing and o.at > m.at) - m.at wait
-        from "MailMessage" m where not m.outgoing and not m.auto and m.at >= ${start} and m.at < ${end} ${inboxBy(alias)}
+        from "MailMessage" m where not m.outgoing and not m.auto and m.at >= ${start} and m.at < ${end} ${inboxBy(by)}
       ) r where r.wait is not null group by 1`,
     // our first answer in a conversation a lead started: from its first
     // email to our first email back (Mailsuite's "first response")
@@ -313,21 +323,21 @@ async function measure(alias: string | null, range: Range) {
       with f as (${FIRSTS})
       select ${bucket(Prisma.sql`r.wait`)} b, count(*)::int n from (
         select (select min(o.at) from "MailMessage" o where o."threadId" = f."threadId" and o.outgoing and o.at > f.at) - f.at wait
-        from f where not f.outgoing and f.at >= ${start} and f.at < ${end} and f."from" in ${LEADS}
+        from f where not f.outgoing and f.at >= ${start} and f.at < ${end} and f."from" in ${leadsOf(owner)}
           ${alias ? Prisma.sql`and f."to" = ${alias}` : Prisma.empty}
       ) r where r.wait is not null group by 1`,
     prisma.$queryRaw<{ s: number | null }[]>`
       select extract(epoch from avg(r.wait))::float s from (
         select (select min(o.at) from "MailMessage" o where o."threadId" = m."threadId" and o.outgoing and o.at > m.at) - m.at wait
-        from "MailMessage" m where not m.outgoing and not m.auto and m.at >= ${start} and m.at < ${end} ${inboxBy(alias)}
+        from "MailMessage" m where not m.outgoing and not m.auto and m.at >= ${start} and m.at < ${end} ${inboxBy(by)}
       ) r where r.wait is not null`,
     // who we write to and hear from most
     prisma.$queryRaw<{ who: string; sent: number; received: number }[]>`
       select who, sum(sent)::int sent, sum(received)::int received from (
         select case when m.outgoing then m."to" else m."from" end who, (m.outgoing)::int sent, (not m.outgoing)::int received
-        from "MailMessage" m where m.at >= ${start} and m.at < ${end} ${inboxBy(alias)}
+        from "MailMessage" m where m.at >= ${start} and m.at < ${end} ${inboxBy(by)}
         union all
-        select t."to", 1, 0 from "TrackedMail" t where t."sentAt" >= ${start} and t."sentAt" < ${end} ${trackedBy(alias)} and ${noInbox}
+        select t."to", 1, 0 from "TrackedMail" t where t."sentAt" >= ${start} and t."sentAt" < ${end} ${trackedBy(by)} and ${noInbox}
       ) x where who <> '' group by who order by sum(sent) + sum(received) desc limit 200`,
   ]);
   return {

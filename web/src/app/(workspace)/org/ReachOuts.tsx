@@ -21,8 +21,23 @@ export type ReachOutBoard = {
   columns: { stage: StageData; count: number; leads: LeadData[] }[];
 };
 
-const COLUMN = "w-[15rem] shrink-0";
-const QUIET_ROW = "flex h-8 w-full items-center justify-center gap-1.5 rounded-lg px-2 text-sm text-muted transition-colors hover:bg-foreground/[0.05] hover:text-foreground";
+export const COLUMN = "w-[15rem] shrink-0";
+export const QUIET_ROW = "flex h-8 w-full items-center justify-center gap-1.5 rounded-lg px-2 text-sm text-muted transition-colors hover:bg-foreground/[0.05] hover:text-foreground";
+
+// sideways, fading at the card's edges, as a board's row does
+export const STAGE_ROW = "overflow-x-auto px-4 pt-3 pb-4 [mask-image:linear-gradient(to_right,transparent,#000_1rem,#000_calc(100%_-_1rem),transparent)]";
+
+// a stage's pill over its leads, as on its board
+export function StageHead({ stage, count }: { stage: Pick<StageData, "name" | "color">; count: number }) {
+  const tone = toneOf(stage.color);
+  return (
+    <div title={stage.name} className={`mist-tint flex h-8 min-w-0 items-center gap-2 rounded-full border pr-1 pl-2.5 text-xs font-medium ${tone.pill}`}>
+      <span className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
+      <span className="min-w-0 flex-1 truncate">{stage.name}</span>
+      <span className="shrink-0 px-1 text-muted tabular-nums">{count}</span>
+    </div>
+  );
+}
 
 // Ongoing reach outs on the Sales home (Abhishek, 3 Nov 2026): every board
 // where reaching out is going on, in the board's own look (a card for the
@@ -53,31 +68,23 @@ export function ReachOuts({ boards }: { boards: ReachOutBoard[] }) {
               <ChevronRight size={15} className="ml-auto shrink-0 text-muted opacity-0 transition-opacity group-hover:opacity-100" />
             </Link>
             <div className="border-t border-white/[0.06]">
-              {/* sideways, fading at the card's edges, as a board's row does */}
-              <div className="overflow-x-auto px-4 pt-3 pb-4 [mask-image:linear-gradient(to_right,transparent,#000_1rem,#000_calc(100%_-_1rem),transparent)]">
+              <div className={STAGE_ROW}>
                 <div className="flex w-max items-start gap-3">
-                  {b.columns.map((c) => {
-                    const tone = toneOf(c.stage.color);
-                    return (
-                      <div key={c.stage.id} className={`${COLUMN} flex flex-col gap-2`}>
-                        <div title={c.stage.name} className={`mist-tint flex h-8 min-w-0 items-center gap-2 rounded-full border pr-1 pl-2.5 text-xs font-medium ${tone.pill}`}>
-                          <span className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
-                          <span className="min-w-0 flex-1 truncate">{c.stage.name}</span>
-                          <span className="shrink-0 px-1 text-muted tabular-nums">{c.count}</span>
-                        </div>
-                        <div className="flex min-h-24 min-w-0 flex-col gap-2">
-                          {c.leads.map((l) => (
-                            <LeadCard key={l.id} lead={l} board={board} onOpen={(id) => router.push(`${b.href}&lead=${id}`)} tracks={tracksOutreach(b.stages, l)} />
-                          ))}
-                          {c.count > c.leads.length && (
-                            <Link href={b.href} className={QUIET_ROW}>
-                              Show more
-                            </Link>
-                          )}
-                        </div>
+                  {b.columns.map((c) => (
+                    <div key={c.stage.id} className={`${COLUMN} flex flex-col gap-2`}>
+                      <StageHead stage={c.stage} count={c.count} />
+                      <div className="flex min-h-24 min-w-0 flex-col gap-2">
+                        {c.leads.map((l) => (
+                          <LeadCard key={l.id} lead={l} board={board} onOpen={(id) => router.push(`${b.href}&lead=${id}`)} tracks={tracksOutreach(b.stages, l)} />
+                        ))}
+                        {c.count > c.leads.length && (
+                          <Link href={b.href} className={QUIET_ROW}>
+                            Show more
+                          </Link>
+                        )}
                       </div>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>

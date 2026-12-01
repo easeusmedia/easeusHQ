@@ -136,6 +136,7 @@ const fresh = (board: BoardData): Local => ({ for: board, moved: {}, order: null
 // section (In process, Replied), each folded by its name. A column shows 10 cards, and 10 more on each Show more.
 export function LeadBoard({
   board,
+  ownerId = null,
   leads,
   canBuild,
   canAddStage,
@@ -146,6 +147,8 @@ export function LeadBoard({
   onTrack,
 }: {
   board: BoardData;
+  // whose portal it is, for Level 1: leads imported here are theirs
+  ownerId?: string | null;
   // the board's leads after the search and filters
   leads: LeadData[];
   // changes with the search and filters, taking each column back to its first 10
@@ -468,7 +471,7 @@ export function LeadBoard({
         className={`flex min-w-0 flex-col gap-2 ${short ? "min-h-24" : "min-h-[60vh]"}`}
       >
         {/* every lead starts here, at the first stage */}
-        {i === 0 && (sales ? <ImportLeads board={board} /> : <NewLead boardId={board.id} onCreated={onOpen} />)}
+        {i === 0 && (sales ? <ImportLeads board={board} ownerId={ownerId} /> : <NewLead boardId={board.id} onCreated={onOpen} />)}
         {list.map((lead, n) => (
           <Fragment key={lead.id}>
             {slotAt >= 0 && rest[slotAt]?.id === lead.id && slot}

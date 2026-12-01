@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PrefetchLink as Link } from "@/app/(workspace)/PrefetchLink";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Copy, Layers, LayoutGrid, MoreHorizontal, Trash2 } from "lucide-react";
+import { ArrowUpRight, Copy, Layers, LayoutGrid, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { CHILD_OF, KIND_LABEL, type SpaceCard } from "@/lib/space";
 import { ADD_CARD, PlusBadge } from "../../AddButton";
 import { EditableName } from "../../EditableName";
@@ -133,6 +133,19 @@ export function SpaceGrid({
   );
 }
 
+// A new market (Sales' Outreach): a portal, and its Leadwell tab with it
+export function NewPortal({ teamId, parentId, base, templates }: { teamId: string; parentId: string; base: string; templates: { id: string; name: string }[] }) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setAdding(true)} className="btn btn-sm btn-glow">
+        <Plus size={14} /> New portal
+      </button>
+      <NewSpaceDialog open={adding} onClose={() => setAdding(false)} teamId={teamId} parentId={parentId} kind="portal" base={base} siblings={templates} />
+    </>
+  );
+}
+
 function Card({ card, kind, teamId, parentId, canBuild, taken }: { card: SpaceCard; kind: Kind; teamId: string; parentId: string | null; canBuild: boolean; taken: string[] }) {
   const router = useRouter();
   const rename = useRename(card.id);
@@ -177,10 +190,24 @@ function Card({ card, kind, teamId, parentId, canBuild, taken }: { card: SpaceCa
         <div className="relative z-10 flex w-fit max-w-full text-[15px] font-medium tracking-tight">
           {canBuild ? <EditableName name={card.name} onSave={rename} /> : card.name}
         </div>
-        <p className="mt-1 truncate text-xs text-muted">
-          {card.children ? plural(card.children, inside) : `No ${inside}s yet`}
-          {kind === "portal" && card.children > 0 && ` · ${plural(card.leads, "lead")}`}
-        </p>
+        {card.boards?.length ? (
+          // its boards, each opened straight from here
+          <ul className="relative z-10 -mx-2 mt-2 flex flex-col">
+            {card.boards.map((b) => (
+              <li key={b.id}>
+                <Link href={b.href} className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm text-foreground/85 transition-colors hover:bg-white/[0.05] hover:text-foreground">
+                  <span className="min-w-0 truncate">{b.name}</span>
+                  <span className="shrink-0 text-xs text-muted tabular-nums">{b.leads}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 truncate text-xs text-muted">
+            {card.children ? plural(card.children, inside) : `No ${inside}s yet`}
+            {kind === "portal" && card.children > 0 && ` · ${plural(card.leads, "lead")}`}
+          </p>
+        )}
         {(error || copying) && (
           <p role={error ? "alert" : undefined} className={`fade-in mt-1.5 text-xs ${error ? "text-red-300" : "text-muted"}`}>
             {error ?? "Making a copy…"}

@@ -15,6 +15,8 @@ import {
   addsPages,
   addsStages,
   editsTemplates,
+  leadWhere,
+  seesLead,
   seesEveryTeam,
   seesTeamWork,
   visibleClientWhere,
@@ -159,4 +161,24 @@ test("Team work: Level 1 and anyone in Admin & Technical", () => {
   assert.equal(seesTeamWork(jyotsna), false);
   assert.equal(seesTeamWork(pankaj), false);
   assert.equal(seesTeamWork(sparsh), false);
+});
+
+test("Sales' leads: Level 1 sees everyone's, anyone else only theirs, in every market", () => {
+  // made-up people
+  const one: Viewer = { id: "u-one", role: "core", email: "one@example.com", teamId: SALES.id, departments: [SALES] };
+  const two: Viewer = { ...one, id: "u-two", email: "two@example.com" };
+  const top: Viewer = { id: "u-top", role: "admin", email: "top@example.com", teamId: null, departments: [] };
+  const lead = (assignedToId: string | null, team = "sales") => ({ assignedToId, board: { team: { slug: team } } });
+  assert.equal(seesLead(one, lead(one.id)), true);
+  assert.equal(seesLead(two, lead(one.id)), false);
+  // Level 1's own, and nobody's, aren't theirs either
+  assert.equal(seesLead(two, lead(top.id)), false);
+  assert.equal(seesLead(two, lead(null)), false);
+  // the developer has what Level 1 has, whatever their level
+  for (const all of [top, { ...abhishek, role: "core" as const }]) for (const l of [lead(one.id), lead(null)]) assert.equal(seesLead(all, l), true);
+  // another department's boards are shared by it
+  assert.equal(seesLead(two, lead(top.id, "distribution")), true);
+  // the same rule, asked of the database
+  assert.deepEqual(leadWhere(top), {});
+  assert.deepEqual(leadWhere(two), { OR: [{ assignedToId: two.id }, { board: { team: { slug: { not: "sales" } } } }] });
 });

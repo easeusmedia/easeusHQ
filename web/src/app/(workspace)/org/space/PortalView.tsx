@@ -50,6 +50,8 @@ export function PortalView({
   boards,
   board,
   people,
+  canAssign = true,
+  ownerId = null,
   canBuild,
   canAdd = canBuild,
   canAddStage = canBuild,
@@ -63,6 +65,10 @@ export function PortalView({
   boards: { id: string; name: string; slug: string }[];
   board: BoardData | null;
   people: Person[];
+  // may give its leads to someone else (only Level 1 where each is its person's own: lib/scope)
+  canAssign?: boolean;
+  // whose portal Level 1 is on: leads imported here are theirs
+  ownerId?: string | null;
   canBuild: boolean;
   // may add a board (Sales' Level 2 too)
   canAdd?: boolean;
@@ -369,7 +375,7 @@ export function PortalView({
       {/* keyed by view so a switch eases in; dimmed while another board loads */}
       <div key={prefs.view} className={`fade-in min-w-0 transition-opacity duration-200 ${switching ? "opacity-50" : ""}`}>
         {prefs.view === "board" ? (
-          <LeadBoard board={board} leads={shown} filterKey={filterKey} canBuild={canBuild} canAddStage={canAddStage} hideEmpty={prefs.hideEmpty} onShowEmpty={() => savePrefs({ hideEmpty: false })} onOpen={open} onTrack={track} />
+          <LeadBoard board={board} ownerId={ownerId} leads={shown} filterKey={filterKey} canBuild={canBuild} canAddStage={canAddStage} hideEmpty={prefs.hideEmpty} onShowEmpty={() => savePrefs({ hideEmpty: false })} onOpen={open} onTrack={track} />
         ) : prefs.view === "list" ? (
           <LeadList board={board} leads={shown} filtered={filtered} filterKey={filterKey} onOpen={open} />
         ) : (
@@ -377,7 +383,7 @@ export function PortalView({
         )}
       </div>
 
-      <LeadPeek lead={lead} board={board} people={people} canBuild={canBuild} targets={targets.filter((t) => t.id !== board.id)} onClose={() => open(null)} onTrack={track} />
+      <LeadPeek lead={lead} board={board} people={people} canAssign={canAssign} canBuild={canBuild} targets={targets.filter((t) => t.id !== board.id)} onClose={() => open(null)} onTrack={track} />
     </div>
     </EditsTemplates.Provider>
     </CanBuild.Provider>

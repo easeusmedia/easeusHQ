@@ -6,12 +6,12 @@ import { getAllUsers, onStaff } from "@/lib/users";
 import { logout } from "./actions";
 import { Sidebar } from "./Sidebar";
 import { allDepartments } from "./org/departments";
-import { spaceTree } from "./org/space/data";
+import { ownersOf, spaceTree } from "./org/space/data";
 import { Pulse } from "./Pulse";
 import { Spotlight } from "./Spotlight";
 import { ApprovalWatcher } from "./ApprovalWatcher";
 import { FeedbackWatcher } from "./FeedbackWatcher";
-import { canEditPeople, isFounder, isMember, LEVEL_LABEL, runsClients, worksTheBoard, seesClient, seesClients, connectsClaude, sidesOf, seesTeamWork } from "@/lib/scope";
+import { canEditPeople, DEPT, isFounder, isMember, LEVEL_LABEL, runsClients, worksTheBoard, seesClient, seesClients, connectsClaude, sidesOf, seesTeamWork } from "@/lib/scope";
 import { ViewAsBanner } from "./ViewAsBanner";
 import { getViewer } from "@/lib/viewer";
 import { isAbhishekOrAdmin } from "@/lib/actingUser";
@@ -103,19 +103,29 @@ export default async function TasksLayout({ children }: { children: React.ReactN
 
   // the departments they may open under Organization: Level 1 all, others their own
   const departments = isFounder(viewer) ? teams : teams.filter((t) => viewer.departments.some((d) => d.id === t.id));
+  const sales = departments.find((d) => d.slug === DEPT.sales);
+  const owners = isFounder(viewer) && sales ? await ownersOf(sales.id).catch(() => []) : [];
   const departmentTree = departments.map((d) => ({
     ...d,
     children: spaces
       .filter((s) => s.teamId === d.id && s.parentId === null)
-      .map((s) => ({
-        id: s.id,
-        slug: s.slug,
-        name: s.name,
-        href: `/org/${d.slug}/${s.slug}`,
-        children: spaces
-          .filter((p) => p.parentId === s.id && p.kind === "portal")
-          .map((p) => ({ id: p.id, slug: p.slug, name: p.name, href: `/org/${d.slug}/${s.slug}/${p.slug}` })),
-      })),
+      .map((s) => {
+        const href = `/org/${d.slug}/${s.slug}`;
+        const portals = spaces.filter((p) => p.parentId === s.id && p.kind === "portal").map((p) => ({ id: p.id, slug: p.slug, name: p.name }));
+        const under = (at: string, key = "") => portals.map((p) => ({ ...p, id: `${key}${p.id}`, href: `${at}/${p.slug}` }));
+        // Sales, for Level 1: each person, with every market under them
+        // (what's to assign only links to its page)
+        const people = d.slug === DEPT.sales && portals.length ? owners : [];
+        return {
+          id: s.id,
+          slug: s.slug,
+          name: s.name,
+          href,
+          children: people.length
+            ? people.map((o) => ({ id: o.slug, slug: o.slug, name: o.name, href: `${href}/${o.slug}`, person: !!o.id, ...(o.id && { children: under(`${href}/${o.slug}`, `${o.slug}:`) }) }))
+            : under(href),
+        };
+      }),
   }));
 
   const photos = Object.fromEntries(users.flatMap((u) => (u.avatarUrl ? [[u.name, u.avatarUrl]] : [])));

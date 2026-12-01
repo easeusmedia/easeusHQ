@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { channelsIn, channelsOfValues, linkKind, reachable } from "./leadDupes.ts";
+import { channelsIn, channelsOfValues, linkKind, reachable, sameLine } from "./leadDupes.ts";
 import type { Contact } from "./space.ts";
 
 const person = (...channels: [string, string][]): Contact => ({ id: "c", name: "A", role: "", channels: channels.map(([kind, value]) => ({ kind, value })) as Contact["channels"] });
@@ -61,4 +61,9 @@ test("a contact is a person with an email, phone or handle", () => {
   assert.equal(reachable([]), false);
   for (const v of ["N/A", "-", "none", "tba"]) assert.equal(reachable([person(["instagram", v], ["email", v])]), false, v);
   assert.equal(reachable([person(["phone", "123"])]), false);
+});
+
+test("someone else's lead is only said to be taken", () => {
+  const line = sameLine({ id: "", title: "Example Show", hidden: true, mine: false, where: "Outreach › Podcast › Core", stage: "Day 2", addedBy: "Someone", addedOn: "2026-12-01T10:00:00Z", assignedTo: "Someone", href: "/org/sales/x" });
+  assert.equal(line, '"Example Show" is already registered to someone else');
 });

@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { getViewer } from "@/lib/viewer";
-import { worksDepartment } from "@/lib/scope";
+import { seesLead, worksDepartment } from "@/lib/scope";
 import { freshenLeadChannel, type ChannelStats } from "@/lib/leadChannel";
 
 // What the lead window calls when it opens a lead: the channel's numbers as
@@ -14,8 +14,8 @@ import { freshenLeadChannel, type ChannelStats } from "@/lib/leadChannel";
 export async function openLeadChannel(leadId: string): Promise<{ channel: ChannelStats | null; channelAt: string | null; reading: boolean } | { error: string }> {
   const viewer = await getViewer();
   if (!viewer) return { error: "Your session has ended. Please sign in again." };
-  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { board: { select: { teamId: true } } } });
-  if (!lead || !worksDepartment(viewer, lead.board.teamId)) return { error: "That lead isn't in a department you work in." };
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { assignedToId: true, board: { select: { teamId: true, team: { select: { slug: true } } } } } });
+  if (!lead || !worksDepartment(viewer, lead.board.teamId) || !seesLead(viewer, lead)) return { error: "That lead isn't in a department you work in." };
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const origin = host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : undefined;

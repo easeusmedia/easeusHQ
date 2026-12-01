@@ -1,4 +1,4 @@
-import type { Role } from "@prisma/client";
+import type { Prisma, Role } from "@prisma/client";
 
 // Who can see whose work.
 //
@@ -100,6 +100,19 @@ export function setsUp(user: Pick<Viewer, "role" | "email" | "departments">): bo
 // Admin & Technical (Abhishek, 17 Nov 2026)
 export function seesTeamWork(user: Pick<Viewer, "role" | "email" | "departments">): boolean {
   return isFounder(user) || inDepartment(user, DEPT.adminTechnical);
+}
+
+// Whose leads someone sees (Abhishek, 1 Dec 2026): in Sales, Level 1
+// everyone's and anyone else only the ones given to them, as each lead is to
+// whoever adds it. Every market alike (Podcast, Doctors, any added later), on
+// Leadwell and in outreach. Another department's boards are shared by it.
+// Anything that reads or changes a lead goes by these.
+export type OwnedLead = { assignedToId: string | null; board: { team: { slug: string } } };
+export function seesLead(user: { id: string; role: string; email?: string | null }, lead: OwnedLead): boolean {
+  return isFounder(user) || lead.assignedToId === user.id || lead.board.team.slug !== DEPT.sales;
+}
+export function leadWhere(user: { id: string; role: string; email?: string | null }): Prisma.LeadWhereInput {
+  return isFounder(user) ? {} : { OR: [{ assignedToId: user.id }, { board: { team: { slug: { not: DEPT.sales } } } }] };
 }
 
 // A department's own pages (lib/space.ts): everyone in the department works
