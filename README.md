@@ -1,6 +1,6 @@
 # Easeus HQ
 
-The app at app.easeus.media. `main` is the live site: anything that reaches it is live within a few minutes. Everyone builds on their own computer, and a feature reaches `main` only once Abhishek approves it.
+The app at app.easeus.media. `main` is the live site: anything that reaches it is live within a few minutes. Everyone builds on their own computer. Abhishek and Ashmit can push straight to `main`. Everyone else's features need Abhishek's approval first.
 
 ## Set up your copy (once)
 
@@ -55,7 +55,9 @@ Open Claude Code in the `easeusHQ/web` folder and say:
 | **Is it approved?** | It tells you if it's approved, still waiting, or needs changes, and if the checks passed |
 | **Push live** | It goes live only if it's approved and the checks passed. If not, GitHub refuses |
 
-If you change anything after it's approved, it needs approving again. To work on one feature together, say **Join the … feature**: you both use the same branch.
+**Ashmit:** your work doesn't need approval. When it's ready, say **Push live**. Claude adds the latest live changes, runs the checks on your computer, then pushes straight to `main`. If it changes the database, Abhishek updates the live database first.
+
+For everyone else, if you change anything after it's approved, it needs approving again. To work on one feature together, say **Join the … feature**: you both use the same branch.
 
 Claude follows the steps in [web/AGENTS.md](web/AGENTS.md).
 
@@ -69,7 +71,7 @@ Claude follows the steps in [web/AGENTS.md](web/AGENTS.md).
 
 Do this after these files are on `main`. Until step 1 is done, anyone you invite can push straight to the live site.
 
-1. GitHub > the repo > **Settings > Rules > Rulesets > New ruleset > Import a ruleset**. Choose [.github/live-needs-approval.json](.github/live-needs-approval.json), then **Create**. Only the repo's owner can go around it, so Abhishek can still push live directly.
+1. GitHub > the repo > **Settings > Rules > Rulesets > New ruleset > Import a ruleset**. Choose [.github/live-needs-approval.json](.github/live-needs-approval.json). That file lets only the repo's owner go around the rule, so add Ashmit to its **Bypass list**, or it will block Ashmit's direct pushes. Then choose **Create**.
 2. Vercel > the project > **Settings > Git > Ignored Build Step**: choose **Only build production**. `web/vercel.json` already turns off builds for other branches. This also covers a branch that changes that file, so a feature can't run on the live database before it's approved.
 3. GitHub > the repo > **Issues > Labels > New label**: `live database updated`.
 4. GitHub > the repo > **Settings > Collaborators > Add people**: add each teammate.
