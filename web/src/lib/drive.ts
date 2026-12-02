@@ -437,10 +437,11 @@ export async function deleteFile(id: string): Promise<void> {
 
 // Finishes the connection: swaps the one-time code for the refresh token the
 // uploads will use from then on.
-export async function exchangeCode(code: string, origin: string): Promise<{ refreshToken: string; email: string; scope: string }> {
-  const settings = await driveSettings();
-  const clientId = settings[DRIVE_SETTINGS.clientId];
-  const clientSecret = settings[DRIVE_SETTINGS.clientSecret];
+// app: another Google app's (everyone's own calendar, lib/googleCalendar myCalendarApp)
+export async function exchangeCode(code: string, origin: string, app?: { clientId: string; clientSecret: string }): Promise<{ refreshToken: string; email: string; scope: string }> {
+  const settings = app ? null : await driveSettings();
+  const clientId = app?.clientId ?? settings?.[DRIVE_SETTINGS.clientId];
+  const clientSecret = app?.clientSecret ?? settings?.[DRIVE_SETTINGS.clientSecret];
   if (!clientId || !clientSecret) throw new Error("The Google app details are missing.");
 
   const res = await fetch("https://oauth2.googleapis.com/token", {

@@ -4,7 +4,7 @@ import { getRealUserId, getSessionUserId } from "@/lib/auth";
 import { isAbhishekOrAdmin } from "@/lib/actingUser";
 import { DRIVE_SETTINGS, ensureAppFolder, exchangeCode, saveDriveSettings } from "@/lib/drive";
 import { GMAIL_SETTINGS, SALES_GMAIL_SETTINGS } from "@/lib/gmail";
-import { CALENDAR_SETTINGS, forgetCalendarToken, myCalendarKeys } from "@/lib/googleCalendar";
+import { CALENDAR_SETTINGS, forgetCalendarToken, myCalendarApp, myCalendarKeys } from "@/lib/googleCalendar";
 
 // Where Google sends the admin back after they approve the Drive connection.
 // The code in the address is one-time and useless on its own; it's traded
@@ -59,9 +59,10 @@ async function myCalendar(url: URL) {
   const code = url.searchParams.get("code");
   if (error || !code) return NextResponse.redirect(new URL(`/home?calendarError=${encodeURIComponent(error ?? "no-code")}`, url.origin));
   try {
-    const { refreshToken, email } = await exchangeCode(code, url.origin);
+    const app = await myCalendarApp();
+    const { refreshToken, email } = await exchangeCode(code, url.origin, app ?? undefined);
     const keys = myCalendarKeys(id);
-    await saveDriveSettings({ [keys.refreshToken]: refreshToken, [keys.account]: email });
+    await saveDriveSettings({ [keys.refreshToken]: refreshToken, [keys.account]: email, [keys.app]: app?.own ? app.clientId : null });
     forgetCalendarToken(id);
     return NextResponse.redirect(new URL("/home?calendar=connected", url.origin));
   } catch (err) {

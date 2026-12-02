@@ -235,7 +235,7 @@ export async function disconnectMyCalendar(): Promise<{ error?: string }> {
   const id = await getRealUserId();
   if (!id) return { error: "Please sign in again." };
   const keys = myCalendarKeys(id);
-  await prisma.appSetting.deleteMany({ where: { key: { in: [keys.refreshToken, keys.account] } } });
+  await prisma.appSetting.deleteMany({ where: { key: { in: Object.values(keys) } } });
   forgetCalendarToken(id);
   updateTag(MEETINGS_TAG);
   revalidatePath("/home");

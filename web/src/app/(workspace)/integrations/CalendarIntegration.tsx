@@ -1,17 +1,31 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Check } from "lucide-react";
 import { calendarConsentUrl, myCalendarConsentUrl } from "@/lib/driveClient";
 import { disconnectMyCalendar } from "../home/actions";
-import { disconnectCalendar } from "./actions";
+import { disconnectCalendar, saveCalendarApp } from "./actions";
 
 // easeus.media@gmail.com's calendar: its meetings show on Home, and a
 // meeting made there goes into it with a Meet link and invites. Under it,
 // the person's own calendar (Ashmit, 2 Dec 2026), as everyone connects
 // theirs from the Calendar card on Home: their own meetings, on their Home only.
-export function CalendarIntegration({ account, clientId, mine }: { account: string | null; clientId: string; mine: string | null }) {
+// calendarApp: whether the Google app for everyone's own calendar is saved
+// (lib/googleCalendar MY_CALENDAR_APP); until it is, the form for it.
+export function CalendarIntegration({ account, clientId, mine, mineClientId, calendarApp }: { account: string | null; clientId: string; mine: string | null; mineClientId: string; calendarApp: boolean }) {
   const router = useRouter();
+  const [app, setApp] = useState({ id: "", secret: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function saveApp() {
+    setBusy(true);
+    setError(null);
+    const res = await saveCalendarApp(app.id, app.secret);
+    setBusy(false);
+    if (res.error) return setError(res.error);
+    router.refresh();
+  }
   return (
     <section className="mb-4 flex break-inside-avoid flex-col gap-3 panel rounded-2xl p-5">
       <div className="flex items-center justify-between gap-2.5 max-sm:flex-col max-sm:items-start">
@@ -76,14 +90,29 @@ export function CalendarIntegration({ account, clientId, mine }: { account: stri
         ) : (
           <button
             type="button"
-            disabled={!clientId}
-            onClick={() => (window.location.href = myCalendarConsentUrl(clientId, window.location.origin))}
+            disabled={!mineClientId}
+            onClick={() => (window.location.href = myCalendarConsentUrl(mineClientId, window.location.origin))}
             className="btn btn-sm btn-glow shrink-0 disabled:opacity-50"
           >
             Connect my calendar
           </button>
         )}
       </div>
+      {!calendarApp && (
+        <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">
+          <p className="text-sm font-medium">Google app for everyone&apos;s own calendar</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input value={app.id} onChange={(e) => setApp((a) => ({ ...a, id: e.target.value }))} placeholder="Client ID" className={field} />
+            <input value={app.secret} onChange={(e) => setApp((a) => ({ ...a, secret: e.target.value }))} placeholder="Client secret" className={field} />
+          </div>
+          {error && <p className="fade-in text-xs text-red-300">{error}</p>}
+          <button type="button" onClick={saveApp} disabled={busy} className="btn btn-sm btn-glow w-fit disabled:opacity-60">
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
+
+const field = "w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-foreground";
