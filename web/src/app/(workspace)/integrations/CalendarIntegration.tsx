@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Check } from "lucide-react";
-import { calendarConsentUrl } from "@/lib/driveClient";
+import { calendarConsentUrl, myCalendarConsentUrl } from "@/lib/driveClient";
 import { disconnectMyCalendar } from "../home/actions";
 import { disconnectCalendar, saveCalendarApp } from "./actions";
 
@@ -13,7 +13,7 @@ import { disconnectCalendar, saveCalendarApp } from "./actions";
 // theirs from the Calendar card on Home: their own meetings, on their Home only.
 // calendarApp: whether the Google app for everyone's own calendar is saved
 // (lib/googleCalendar MY_CALENDAR_APP); until it is, the form for it.
-export function CalendarIntegration({ account, clientId, mine, calendarApp }: { account: string | null; clientId: string; mine: string | null; calendarApp: boolean }) {
+export function CalendarIntegration({ account, clientId, mine, mineClientId, calendarApp }: { account: string | null; clientId: string; mine: string | null; mineClientId: string; calendarApp: boolean }) {
   const router = useRouter();
   const [app, setApp] = useState({ id: "", secret: "" });
   const [busy, setBusy] = useState(false);
@@ -76,7 +76,7 @@ export function CalendarIntegration({ account, clientId, mine, calendarApp }: { 
           </p>
           <p className="text-xs text-muted">Your meetings on your Home, beside the company&apos;s. Read only, and no one else sees them. Everyone connects theirs from the Calendar card on their Home.</p>
         </div>
-        {mine !== null && (
+        {mine !== null ? (
           <button
             type="button"
             onClick={async () => {
@@ -86,6 +86,15 @@ export function CalendarIntegration({ account, clientId, mine, calendarApp }: { 
             className="btn btn-xs btn-ghost shrink-0"
           >
             Disconnect
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!mineClientId}
+            onClick={() => (window.location.href = myCalendarConsentUrl(mineClientId, window.location.origin))}
+            className="btn btn-sm btn-glow shrink-0 disabled:opacity-50"
+          >
+            Connect my calendar
           </button>
         )}
       </div>

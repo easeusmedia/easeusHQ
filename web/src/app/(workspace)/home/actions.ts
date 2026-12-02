@@ -7,7 +7,7 @@ import { getRealUserId } from "@/lib/auth";
 import { dayOf } from "@/lib/editorKpi";
 import { POPUP_KEY } from "./notices";
 import { isFounder, isLead } from "@/lib/scope";
-import { calendarAccount, canReadShared, createMeeting, forgetCalendarToken, MEETINGS_TAG, myCalendarKeys, sharedCalendarKey } from "@/lib/googleCalendar";
+import { createMeeting, forgetCalendarToken, MEETINGS_TAG, myCalendarKeys } from "@/lib/googleCalendar";
 import { withUndo } from "@/lib/undo";
 import { clientBatches } from "@/lib/invoiceBatches";
 import { NOTICE_STATE_KEY, readNoticeState, withDecision, type NoticeDecision } from "@/lib/noticeState";
@@ -235,25 +235,8 @@ export async function disconnectMyCalendar(): Promise<{ error?: string }> {
   const id = await getRealUserId();
   if (!id) return { error: "Please sign in again." };
   const keys = myCalendarKeys(id);
-  await prisma.appSetting.deleteMany({ where: { key: { in: [...Object.values(keys), sharedCalendarKey(id)] } } });
+  await prisma.appSetting.deleteMany({ where: { key: { in: Object.values(keys) } } });
   forgetCalendarToken(id);
-  updateTag(MEETINGS_TAG);
-  revalidatePath("/home");
-  return {};
-}
-
-// Someone's own calendar on their Home, shared in Google Calendar with the
-// company's account (lib/googleCalendar sharedCalendar): kept once that
-// account can read it. Only ever their own, as whoever is really signed in.
-export async function shareMyCalendar(address: string): Promise<{ error?: string }> {
-  const id = await getRealUserId();
-  if (!id) return { error: "Please sign in again." };
-  const email = address.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter the email address of your Google Calendar." };
-  const company = await calendarAccount();
-  if (company === null) return { error: "The company calendar isn't connected yet." };
-  if (!(await canReadShared(email))) return { error: `${company || "The company account"} can't see that calendar yet. Share it in Google Calendar first, then add it again.` };
-  await prisma.appSetting.upsert({ where: { key: sharedCalendarKey(id) }, create: { key: sharedCalendarKey(id), value: email }, update: { value: email } });
   updateTag(MEETINGS_TAG);
   revalidatePath("/home");
   return {};

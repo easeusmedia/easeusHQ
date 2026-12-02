@@ -78,15 +78,13 @@ const SECTIONS: Section[] = [
     body: (
       <>
         <p>
-          Each member of our team can share their own Google Calendar with the Easeus Media account
-          (easeus.media@gmail.com) in Google Calendar&apos;s settings, and add it on their Home page. The app then reads
-          that week&apos;s events through the Easeus Media connection, only to show them on that person&apos;s own Home
-          page. No one else sees them in the app. Earlier, some connected their own Google account directly, using the{" "}
+          Each member of our team can connect their own Google account from their Home page, using the{" "}
           <code className="text-xs">calendar.readonly</code>, <code className="text-xs">tasks.readonly</code> and{" "}
-          <code className="text-xs">userinfo.email</code> permissions, to show their calendars and Google Tasks the same
-          way. Either way the app never changes or deletes anything in their calendar or tasks, and keeps no copy
-          beyond a cache of up to one minute that makes the page load faster. They can remove it from their Home page,
-          or stop sharing in Google Calendar, at any time.
+          <code className="text-xs">userinfo.email</code> permissions. The app reads the events in the calendars they
+          show in Google Calendar and their Google Tasks due that week, only to show them on their own Home page, and
+          their email address to show which account is connected. No one else sees them. The app never changes or
+          deletes anything in their calendar or tasks, and keeps no copy beyond a cache of up to one minute that makes
+          the page load faster. They can disconnect from their Home page at any time, which ends its access at once.
         </p>
         <p>
           The app is also connected to the Easeus Media calendar (easeus.media@gmail.com), using the{" "}
