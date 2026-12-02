@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Check } from "lucide-react";
-import { calendarConsentUrl, myCalendarConsentUrl } from "@/lib/driveClient";
+import { calendarConsentUrl } from "@/lib/driveClient";
 import { disconnectMyCalendar } from "../home/actions";
-import { disconnectCalendar, saveCalendarApp } from "./actions";
+import { addOwnCalendar, disconnectCalendar, removeOwnCalendar, saveCalendarApp } from "./actions";
+import { Dropdown } from "../Dropdown";
 
 // easeus.media@gmail.com's calendar: its meetings show on Home, and a
 // meeting made there goes into it with a Meet link and invites. Under it,
@@ -13,8 +14,38 @@ import { disconnectCalendar, saveCalendarApp } from "./actions";
 // theirs from the Calendar card on Home: their own meetings, on their Home only.
 // calendarApp: whether the Google app for everyone's own calendar is saved
 // (lib/googleCalendar MY_CALENDAR_APP); until it is, the form for it.
-export function CalendarIntegration({ account, clientId, mine, mineClientId, calendarApp }: { account: string | null; clientId: string; mine: string | null; mineClientId: string; calendarApp: boolean }) {
+// own: someone's own calendar on their Home, added here by an admin
+// (lib/googleCalendar sharedCalendar); only them, everyone else sees the company's.
+export function CalendarIntegration({
+  account,
+  clientId,
+  mine,
+  calendarApp,
+  own,
+  people,
+}: {
+  account: string | null;
+  clientId: string;
+  mine: string | null;
+  calendarApp: boolean;
+  own: { id: string; name: string; email: string }[];
+  people: { id: string; name: string }[];
+}) {
   const router = useRouter();
+  const [who, setWho] = useState("");
+  const [email, setEmail] = useState("");
+  const [ownBusy, setOwnBusy] = useState(false);
+  const [ownError, setOwnError] = useState<string | null>(null);
+  async function addOwn() {
+    setOwnBusy(true);
+    setOwnError(null);
+    const res = await addOwnCalendar(who, email);
+    setOwnBusy(false);
+    if (res.error) return setOwnError(res.error);
+    setWho("");
+    setEmail("");
+    router.refresh();
+  }
   const [app, setApp] = useState({ id: "", secret: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,9 +105,9 @@ export function CalendarIntegration({ account, clientId, mine, mineClientId, cal
               </span>
             )}
           </p>
-          <p className="text-xs text-muted">Your meetings on your Home, beside the company&apos;s. Read only, and no one else sees them. Everyone connects theirs from the Calendar card on their Home.</p>
+          <p className="text-xs text-muted">Your meetings on your Home, beside the company&apos;s. Read only, and no one else sees them.</p>
         </div>
-        {mine !== null ? (
+        {mine !== null && (
           <button
             type="button"
             onClick={async () => {
@@ -87,17 +118,39 @@ export function CalendarIntegration({ account, clientId, mine, mineClientId, cal
           >
             Disconnect
           </button>
-        ) : (
-          <button
-            type="button"
-            disabled={!mineClientId}
-            onClick={() => (window.location.href = myCalendarConsentUrl(mineClientId, window.location.origin))}
-            className="btn btn-sm btn-glow shrink-0 disabled:opacity-50"
-          >
-            Connect my calendar
-          </button>
         )}
       </div>
+      {account !== null && (
+        <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">
+          <p className="text-sm font-medium">Own calendars on Home</p>
+          <p className="text-xs text-muted">Share their Google Calendar with {account || "the company account"} first, with See all event details.</p>
+          {own.map((o) => (
+            <div key={o.id} className="flex items-center gap-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">
+                {o.name} <span className="text-muted">· {o.email}</span>
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  await removeOwnCalendar(o.id);
+                  router.refresh();
+                }}
+                className="btn btn-xs btn-ghost shrink-0"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
+            <Dropdown value={who} onChange={setWho} placeholder="Who" options={people.filter((p) => !own.some((o) => o.id === p.id)).map((p) => ({ value: p.id, label: p.name }))} />
+            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Their calendar's email" className={field} />
+            <button type="button" onClick={addOwn} disabled={ownBusy || !who || !email} className="btn btn-sm btn-glow disabled:opacity-60">
+              {ownBusy ? "Adding…" : "Add"}
+            </button>
+          </div>
+          {ownError && <p className="fade-in text-xs text-red-300">{ownError}</p>}
+        </div>
+      )}
       {!calendarApp && (
         <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">
           <p className="text-sm font-medium">Google app for everyone&apos;s own calendar</p>

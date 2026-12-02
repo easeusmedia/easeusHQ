@@ -15,7 +15,7 @@ import { ClaudeConnection } from "./ClaudeConnection";
 import { myClaudeConnection } from "./actions";
 import { GmailIntegration } from "./GmailIntegration";
 import { CalendarIntegration } from "./CalendarIntegration";
-import { calendarAccount, myCalendarApp } from "@/lib/googleCalendar";
+import { calendarAccount, myCalendarApp, SHARED_CALENDAR_PREFIX } from "@/lib/googleCalendar";
 import { getRealUserId } from "@/lib/auth";
 import { gmailAccount, gmailCanSend } from "@/lib/gmail";
 import { claudeKey } from "@/lib/claude";
@@ -42,6 +42,15 @@ export default async function IntegrationsPage({
   const realId = await getRealUserId();
   const myCalendar = realId === user.id ? await calendarAccount(user.id) : null;
   const calendarApp = await myCalendarApp();
+  // own calendars an admin added, and who they can be added for
+  const [sharedRows, people] = await Promise.all([
+    prisma.appSetting.findMany({ where: { key: { startsWith: SHARED_CALENDAR_PREFIX } } }),
+    prisma.user.findMany({ where: { employment: { not: "former" } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+  ]);
+  const ownCalendars = sharedRows.flatMap((r) => {
+    const p = people.find((x) => x.id === r.key.slice(SHARED_CALENDAR_PREFIX.length));
+    return p ? [{ id: p.id, name: p.name, email: r.value }] : [];
+  });
   const [settings, fio, notion, brandAssets, taskDb, clientDb, apify, claude, aiAdmin, spend, gmail, salesGmail, calendar, gmailSends, connection] = await Promise.all([
     driveSettings(),
     // Connected only while Adobe still takes it (a stored token can be dead)
@@ -108,7 +117,7 @@ export default async function IntegrationsPage({
       <GmailIntegration account={gmail} canSend={gmailSends} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} />
       <GmailIntegration inbox="sales" account={salesGmail} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} />
 
-      <CalendarIntegration account={calendar} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} mine={myCalendar} mineClientId={calendarApp?.clientId ?? ""} calendarApp={!!calendarApp?.own} />
+      <CalendarIntegration account={calendar} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} mine={myCalendar} calendarApp={!!calendarApp?.own} own={ownCalendars} people={people} />
 
       <AnalyticsIntegration apifyAccounts={apify.map((a) => a ?? { username: "Not accepted", left: null })} />
 

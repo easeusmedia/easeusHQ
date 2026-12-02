@@ -87,6 +87,12 @@ const SECTIONS: Section[] = [
           the page load faster. They can disconnect from their Home page at any time, which ends its access at once.
         </p>
         <p>
+          A team member can instead share their Google Calendar with the Easeus Media account in Google Calendar&apos;s
+          settings, and an administrator adds it for them. The app then reads that calendar&apos;s events through the
+          Easeus Media connection, the same way and only for their own Home page, until they stop sharing it or it is
+          removed.
+        </p>
+        <p>
           The app is also connected to the Easeus Media calendar (easeus.media@gmail.com), using the{" "}
           <code className="text-xs">calendar.events</code> permission, to show the team&apos;s meetings and to add a
           meeting made in the app with a Google Meet link and invitations.
