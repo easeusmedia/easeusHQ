@@ -14,10 +14,11 @@ import { DRIVE_SETTINGS } from "@/lib/drive";
 import { calendarAccount, listMeetings, type Meeting } from "@/lib/googleCalendar";
 import { sweepIfDue } from "@/lib/taskTrack";
 import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
-import { money } from "../finance/data";
+import { billingReminders } from "@/lib/billingReminders";
 import { loadWork, ROLE_KINDS_SELECT, roleKinds } from "../workData";
 import { HomeView, type HomeItem, type Notice } from "./HomeView";
 import { noticeOf, noticesPopupDue } from "./notices";
+import { homeNumbers } from "./numbers";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +61,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   };
 
   // all of it side by side, Google included: nothing here waits on anything else
-  const [tasks, work, users, teams, kinds, calendar, googleApp, mine, extras, , productionLevel3, popupDue, realId] = await Promise.all([
+  const [tasks, work, users, teams, kinds, calendar, googleApp, mine, extras, , productionLevel3, popupDue, realId, numbers] = await Promise.all([
     prisma.task.findMany({
       where: { AND: [LIVE_TASK, scope] },
       include: { assignedTo: { select: PUBLIC_USER_SELECT }, tags: true, project: { include: { client: { select: PUBLIC_CLIENT_SELECT } } }, team: { select: { name: true } }, shares: { where: { userId: viewer.id }, select: { id: true } } },
@@ -87,6 +88,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     // the day's first look: the notices in a window (home/notices)
     noticesPopupDue(viewer.id, today),
     getRealUserId(),
+    // the numbers across the top (home/numbers)
+    homeNumbers(viewer, today),
   ]);
 
   // the notices are on screen now: seen, but marked new this once (the
@@ -159,6 +162,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     })),
   ].filter((i) => !admins.has(i.person?.id ?? ""));
 
+  // Late tasks, as Work in progress counts its Overdue (home/numbers)
+  const late = items.filter((i) => i.due && i.due < today).length;
+  const shownNumbers = numbers.map((g) => ({ ...g, items: g.items.map((n) => (n.key === "late" ? { ...n, value: late, alarm: late > 0 } : n)) }));
+
   const notices: Notice[] = [
     ...extras,
     ...mine.map((n) => noticeOf(n, fresh.has(n.id))),
@@ -181,6 +188,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       canNote={full}
       // Level 1 and 2 remark on and forward their notices
       canForward={full || isLead(viewer)}
+      numbers={shownNumbers}
       items={items}
       notices={notices}
       // not while Level 1 is looking as someone else
@@ -199,13 +207,25 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 }
 
 // What the app knows needs Level 1: invoices, clients due a bill,
-// contracts waiting, client messages
+// contracts waiting, client messages. Names only, never amounts: Home is
+// seen beyond Level 1's eyes (Ashmit, 2 Dec 2026)
 async function levelOneNotices(today: string, viewerId: string): Promise<Notice[]> {
   const [invoices, billing, contracts, messages, hiddenRow] = await Promise.all([
-    prisma.invoice.findMany({ where: { status: { in: ["ready", "sent", "overdue"] } }, select: { id: true, number: true, amount: true, currency: true, status: true, dueDate: true, client: { select: { name: true } } } }),
+    prisma.invoice.findMany({ where: { status: { in: ["ready", "sent", "overdue"] } }, select: { id: true, number: true, status: true, dueDate: true, client: { select: { name: true } } } }),
     prisma.client.findMany({
       where: { status: "current", billingCadence: { not: null } },
-      select: { id: true, name: true, slug: true, billingCadence: true, billingDayOfMonth: true, billingMilestoneCount: true, lastInvoicedAt: true, invoices: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        billingCadence: true,
+        billingDayOfMonth: true,
+        billingMilestoneCount: true,
+        billingSizes: true,
+        invoiceNames: true,
+        invoices: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
+        projects: { select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true, invoiceStatus: true } },
+      },
     }),
     prisma.contract.count({ where: { status: "draft" } }),
     prisma.clientFeedback.count({ where: { readAt: null } }),
@@ -213,10 +233,10 @@ async function levelOneNotices(today: string, viewerId: string): Promise<Notice[
     prisma.appSetting.findUnique({ where: { key: `home.hiddenNotices:${viewerId}` } }),
   ]);
   const hidden = new Set<string>(hiddenRow ? JSON.parse(hiddenRow.value) : []);
-  const milestone = await Promise.all(
-    billing
-      .filter((c) => c.billingCadence === "milestone" && c.billingMilestoneCount)
-      .map(async (c) => ({ c, delivered: await prisma.task.count({ where: { status: "delivered_and_uploaded", project: { clientId: c.id }, updatedAt: { gt: c.lastInvoicedAt ?? new Date(0) } } }) }))
+  // a batch when its last video is done, a month around its day (lib/billingReminders)
+  const bills = billingReminders(
+    billing.map(({ invoices: last, ...c }) => ({ ...c, lastInvoiceAt: last[0]?.createdAt ?? null })),
+    today
   );
   const all: Notice[] = [
     ...invoices
@@ -224,21 +244,16 @@ async function levelOneNotices(today: string, viewerId: string): Promise<Notice[
       .map((i) => {
         const due = i.dueDate ? dayOf(i.dueDate) : null;
         const late = due ? daysBetween(due, today) : 0;
-        const what = `${i.number ? `Invoice ${i.number}` : "An invoice"} for ${i.client.name}, ${money(Number(i.amount), i.currency)}`;
+        const what = `${i.number ? `Invoice ${i.number}` : "An invoice"} for ${i.client.name}`;
         return {
           key: `i${i.id}`,
           kind: "invoice" as const,
           tone: late > 0 ? ("rose" as const) : ("amber" as const),
-          text: i.status === "ready" ? `${what}, is ready to send` : late > 0 ? `${what}, is ${plural(late, "day")} overdue` : `${what}, is due ${due === today ? "today" : `on ${shortDay(due!)}`}`,
+          text: i.status === "ready" ? `${what} is ready to send` : late > 0 ? `${what} is ${plural(late, "day")} overdue` : `${what} is due ${due === today ? "today" : `on ${shortDay(due!)}`}`,
           href: "/finance",
         };
       }),
-    ...milestone
-      .filter(({ c, delivered }) => delivered >= (c.billingMilestoneCount ?? Infinity))
-      .map(({ c, delivered }) => ({ key: `m${c.id}`, kind: "invoice" as const, tone: "amber" as const, text: `${c.name} is ready to bill: ${plural(delivered, "deliverable")} since the last invoice`, href: `/clients/${c.slug}?tab=billing` })),
-    ...billing
-      .filter((c) => c.billingCadence === "monthly_date" && c.billingDayOfMonth && Number(today.slice(8, 10)) >= Math.min(c.billingDayOfMonth, 28) && (c.invoices[0] ? dayOf(c.invoices[0].createdAt).slice(0, 7) < today.slice(0, 7) : true))
-      .map((c) => ({ key: `b${c.id}`, kind: "invoice" as const, tone: "amber" as const, text: `${c.name} is due this month's invoice`, href: `/clients/${c.slug}?tab=billing` })),
+    ...bills.map((b) => ({ ...b, kind: "invoice" as const, tone: "amber" as const })),
     ...(contracts ? [{ key: "contracts", kind: "contract" as const, tone: "accent" as const, text: `${plural(contracts, "contract")} waiting for terms`, href: "/contracts" }] : []),
     ...(messages ? [{ key: "messages", kind: "message" as const, tone: "accent" as const, text: `${plural(messages, "new message")} from clients`, href: "/clients" }] : []),
   ];

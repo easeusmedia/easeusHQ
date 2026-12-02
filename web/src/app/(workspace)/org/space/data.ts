@@ -288,7 +288,7 @@ export async function marketCards(teamId: string, parentId: string, base: string
 // The leads put in Leadwell: the ones still there (Dead leads too) and the
 // ones since moved on to outreach, which were made there or left from there
 // (its record says so)
-const uploadedTo = (teamId: string): Whose => ({
+export const uploadedTo = (teamId: string): Whose => ({
   board: { teamId },
   OR: [
     { board: { parent: { leadBank: true } } },

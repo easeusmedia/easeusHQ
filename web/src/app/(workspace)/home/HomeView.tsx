@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PrefetchLink as Link } from "@/app/(workspace)/PrefetchLink";
 import { useRouter } from "next/navigation";
 import {
@@ -49,6 +49,7 @@ import { warmTask } from "../taskWarm";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { useFrozen } from "../FrozenTasks";
 import { MENU_ITEM, MoreMenu } from "../MoreMenu";
+import type { HomeNumberGroup } from "./numbers";
 
 export type HomeItem = {
   key: string;
@@ -235,6 +236,38 @@ function dueText(due: string | null, today: string): { text: string; pill: strin
   return { text: `Due ${shortDay(due)}`, pill: "bg-white/[0.07] text-foreground/70" };
 }
 
+// The numbers across the top (home/numbers): each group in its own panel,
+// each number opening the page behind it. Sales reads left to right, lead to
+// client. Red when it needs fixing; muted at zero.
+function NumberStrip({ groups, onLate }: { groups: HomeNumberGroup[]; onLate: () => void }) {
+  if (!groups.length) return null;
+  return (
+    <div className="flex shrink-0 flex-wrap gap-3">
+      {groups.map((g) => (
+        <div key={g.title} className="panel min-w-0 flex-auto rounded-2xl px-4 py-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{g.title}</p>
+          <div className="mt-1.5 grid grid-cols-2 gap-x-5 gap-y-2 sm:flex sm:flex-wrap sm:items-start sm:gap-x-4">
+            {g.items.map((n, i) => (
+              <Fragment key={n.key}>
+                {g.funnel && i > 0 && <ChevronRight size={14} aria-hidden className="mt-2.5 hidden shrink-0 text-muted/40 sm:block" />}
+                <Link
+                  href={n.href}
+                  // Late tasks is this page's own Overdue
+                  onClick={n.key === "late" ? (e) => { e.preventDefault(); onLate(); } : undefined}
+                  className="-mx-1.5 min-w-0 rounded-lg px-1.5 py-0.5 transition-colors hover:bg-white/[0.05]">
+                  <p className={`text-xl font-semibold tabular-nums tracking-tight ${n.alarm ? "text-rose-300" : n.value === 0 ? "text-muted" : "text-foreground"}`}>{n.value}</p>
+                  <p className="text-xs text-muted sm:whitespace-nowrap">{n.label}</p>
+                  {n.note && <p className="text-[11px] text-muted/80 sm:whitespace-nowrap">{n.note}</p>}
+                </Link>
+              </Fragment>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // one piece of work as a card: what it is, a line under it, whether it's
 // late, and who's on it. Late and the viewer's to answer for, a click asks
 // for its new date and a reason first, as everywhere (Abhishek, 24 Oct 2026)
@@ -320,6 +353,7 @@ export function HomeView({
   canMeet,
   canNote,
   canForward,
+  numbers = [],
   items,
   notices,
   popup = false,
@@ -338,6 +372,8 @@ export function HomeView({
   canNote: boolean;
   // Level 1 and 2: remark on and forward their notices
   canForward: boolean;
+  // the numbers across the top, by group (home/numbers); none for Level 3
+  numbers?: HomeNumberGroup[];
   items: HomeItem[];
   notices: Notice[];
   // the day's first look: the notices open in a window (NoticesPopup)
@@ -759,6 +795,15 @@ export function HomeView({
           )}
         </div>
       </header>
+
+      <NumberStrip
+        groups={numbers}
+        onLate={() => {
+          setShow("overdue");
+          setTimes(0);
+          if (layout.collapsed.includes("work")) collapse("work");
+        }}
+      />
 
       <div className={`relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] ${dragging ? "cursor-grabbing select-none" : ""}`}>
         {layout.columns.map((col, i) => (
