@@ -156,10 +156,11 @@ function Section({
   count?: number;
   collapsed: boolean;
   onCollapse: () => void;
-  // fills its share of the column (lists) or keeps to its size (the calendar)
+  // a list, that scrolls inside itself past a good height; or (the
+  // calendar) always its own size
   grow?: boolean;
-  // a bigger share for now (a form open in it), so the form and the list
-  // under it both fit rather than being cut off; the rest give way
+  // more room for now (a form open in it), so the form and the list under
+  // it both fit rather than being cut off
   roomy?: boolean;
   // moved by hand on Home; elsewhere (the Sales home's notices) it stays put
   drag?: Drag;
@@ -170,13 +171,11 @@ function Section({
     <section
       ref={drag?.mount(id)}
       data-section={id}
-      // folding changes only its share of the column (the basis stays 0), so it
-      // eases between sizes; switching to a content-sized basis made it jump
-      // taller, then shrink (and drop to nothing before opening). It never goes
-      // below its header.
-      className={`relative flex min-h-[51px] flex-col rounded-2xl transition-[flex-grow] duration-300 ease-out ${
-        !grow ? "flex-none" : collapsed ? "lg:flex-[0_1_0]" : roomy ? "lg:flex-[4_1_0]" : "lg:flex-[1_1_0]"
-      } ${lifted ? "z-20" : ""}`}
+      // its own height, never a share of the screen (Ashmit, 2 Dec 2026: with
+      // My tasks, Calendar and Notices all open, sharing left each too little
+      // to read). The page scrolls instead; a long list scrolls inside itself.
+      // It never goes below its header.
+      className={`relative flex min-h-[51px] flex-none flex-col rounded-2xl ${lifted ? "z-20" : ""}`}
     >
       {/* the slot it leaves while it's carried: where it will land */}
       <div aria-hidden className={`pointer-events-none absolute inset-0 rounded-2xl border border-dashed border-white/15 bg-white/[0.03] transition-opacity duration-300 motion-reduce:transition-none ${lifted ? "" : "opacity-0"}`} />
@@ -206,9 +205,15 @@ function Section({
       </header>
       <div
         inert={collapsed}
-        className={`grid min-h-0 transition-[grid-template-rows,opacity] duration-300 ease-out ${grow ? "lg:flex-1" : ""} ${collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]"}`}
+        className={`grid min-h-0 transition-[grid-template-rows,opacity] duration-300 ease-out ${collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]"}`}
       >
-        <div className="min-h-0 overflow-y-auto max-lg:max-h-[70vh]">
+        {/* how tall before it scrolls: Work in progress nearly the screen, a
+            list beside it room for six or seven, more with a form open in it */}
+        <div
+          className={`min-h-0 overflow-y-auto ${
+            !grow ? "" : id === "work" ? "max-h-[70vh] lg:max-h-[calc(100dvh-9rem)]" : roomy ? "max-h-[min(85vh,48rem)]" : "max-h-[min(70vh,30rem)]"
+          }`}
+        >
           <div className="px-4 pb-4 sm:px-5">{children}</div>
         </div>
       </div>
@@ -442,7 +447,7 @@ export function HomeView({
     // their own Google Calendar beside the company's: whether they can connect
     // it here (it's really them), the account, what went wrong; why the last
     // try to connect it failed (Google's word, from the address)
-    mine?: { can: boolean; account: string | null; error: string | null };
+    mine?: { can: boolean; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
     connectError?: string | null;
   };
   people: { id: string; name: string }[];
@@ -841,9 +846,8 @@ export function HomeView({
   };
 
   return (
-    // the page's own height: everything below the top bar fills the screen,
-    // and each section scrolls inside itself
-    <div className="relative isolate flex flex-col gap-4 lg:h-[calc(100dvh-2*var(--page-pad))]">
+    // as tall as it needs: the page scrolls, and a long list inside its section
+    <div className="relative isolate flex flex-col gap-4">
       <header className="flex shrink-0 flex-wrap items-end gap-x-6 gap-y-4 pt-1">
         <div className="mr-auto min-w-0">
           <p className="greet-in text-sm text-muted">
@@ -888,13 +892,13 @@ export function HomeView({
         }}
       />
 
-      <div className={`relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] ${dragging ? "cursor-grabbing select-none" : ""}`}>
+      <div className={`relative grid items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] ${dragging ? "cursor-grabbing select-none" : ""}`}>
         {layout.columns.map((col, i) => (
           <div
             key={i}
             data-column={i}
             // an empty column is open space: a section carried there shows its slot
-            className={`flex min-h-0 flex-col gap-4 ${!col.length ? "max-lg:hidden" : ""}`}
+            className={`flex min-h-0 flex-col gap-4 ${!col.length ? "max-lg:hidden lg:min-h-40" : ""}`}
           >
             {col.map((id) => sections[id])}
           </div>
@@ -947,7 +951,7 @@ function CalendarSection({
     // their own Google Calendar beside the company's: whether they can connect
     // it here (it's really them), the account, what went wrong; why the last
     // try to connect it failed (Google's word, from the address)
-    mine?: { can: boolean; account: string | null; error: string | null };
+    mine?: { can: boolean; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
     connectError?: string | null;
   };
   collapsed: boolean;
@@ -1030,7 +1034,24 @@ function CalendarSection({
         ) : onDay.length === 0 ? (
           <p className="rounded-2xl bg-white/[0.025] px-4 py-4 text-center text-sm text-muted">No meetings {day === today ? "today" : `on ${WEEKDAY[weekday(day)]} ${shortDay(day)}`}</p>
         ) : (
-          onDay.map((m) => (
+          onDay.map((m) =>
+            m.task ? (
+              // a Google Task due that day (their own calendar): ticked off in Google
+              <div key={m.id} className="flex gap-3">
+                <p className="w-14 shrink-0 pt-3 text-right text-xs text-muted">Task</p>
+                <a
+                  href={m.link ?? "https://calendar.google.com/calendar/u/0/r/tasks"}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="relative flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-2xl bg-emerald-400/[0.07] py-2.5 pr-3 pl-4 ring-1 ring-emerald-400/20 transition-colors hover:bg-emerald-400/[0.11]"
+                >
+                  <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-emerald-400" />
+                  <ListChecks size={14} className="shrink-0 text-emerald-300" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.title}</span>
+                  <ArrowUpRight size={13} className="shrink-0 text-muted" />
+                </a>
+              </div>
+            ) : (
             <div key={m.id} className="flex gap-3">
               <p className="w-14 shrink-0 pt-3 text-right text-xs text-muted tabular-nums">{m.allDay ? "All day" : clock(m.start)}</p>
               <div className="relative min-w-0 flex-1 overflow-hidden rounded-2xl bg-accent/[0.09] py-2.5 pr-3 pl-4 ring-1 ring-accent/20">
@@ -1052,7 +1073,8 @@ function CalendarSection({
                 )}
               </div>
             </div>
-          ))
+            ),
+          )
         )}
         {/* their own calendar (Ashmit, 2 Dec 2026): connect it here, from
             whichever Google account they use; or see which one it is */}
@@ -1062,6 +1084,18 @@ function CalendarSection({
           </p>
         )}
         {mine?.error && <p className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-xs text-rose-200">{mine.error}</p>}
+        {/* connected before it asked for every calendar and Google Tasks: once more, and they all show */}
+        {mine?.reconnect && (
+          <div className="flex items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs text-amber-100">
+            <span className="min-w-0 flex-1">Connect once more to see all your calendars and your Google Tasks here, not just your main calendar.</span>
+            <button type="button" onClick={connectMine} className={ADD_BUTTON}>
+              <CalendarDays size={14} /> Connect again
+            </button>
+          </div>
+        )}
+        {mine?.tasksOff && (
+          <p className="rounded-2xl bg-white/[0.03] px-4 py-3 text-xs text-muted">Your Google Tasks can&apos;t show yet: Google Tasks is switched off for the app&apos;s Google project. Abhishek can turn on the Google Tasks API in Google Cloud.</p>
+        )}
         {mine?.can && (calendar.connected || mine.account !== null) && (
           <div className="mt-1 flex items-center gap-2 border-t border-white/[0.06] pt-3 text-xs text-muted">
             {mine.account !== null ? (

@@ -11,7 +11,7 @@ import { STAGE, stageLabel, stageMeaning } from "@/lib/stages";
 import { WORK_TASK_STAGE } from "@/lib/workTaskStages";
 import { addDays, dayOf, daysBetween, mondayOf, shortDay } from "@/lib/editorKpi";
 import { DRIVE_SETTINGS } from "@/lib/drive";
-import { calendarAccount, listMeetings, type Meeting } from "@/lib/googleCalendar";
+import { calendarAccount, listMeetings, listMyWeek, type Meeting } from "@/lib/googleCalendar";
 import { sweepIfDue } from "@/lib/taskTrack";
 import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { billingReminders } from "@/lib/billingReminders";
@@ -45,28 +45,44 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   // the week's meetings, when a calendar is connected; what went wrong, if
   // it did. `who` null is the company's calendar, else someone's own
-  const week7 = async (who: string | null): Promise<{ account: string | null; meetings: Meeting[]; error: string | null }> => {
-    const account = await calendarAccount(who);
+  const weekFrom = new Date(`${monday}T00:00:00+05:30`);
+  const weekTo = new Date(`${addDays(monday, 7)}T00:00:00+05:30`);
+  // what went wrong with Google, in plain words (its own name project
+  // numbers and console links)
+  const problem = (err: unknown, own: boolean) => {
+    const why = err instanceof Error ? err.message : "";
+    return /has not been used|is disabled/i.test(why)
+      ? "Google Calendar is switched off for the app's Google project. Turn on the Google Calendar API in Google Cloud, then reload."
+      : /invalid_grant|refresh/i.test(why)
+        ? own
+          ? "Your calendar connection has expired. Connect it again below."
+          : "The Google Calendar connection has expired. Connect it again from Integrations."
+        : "Google Calendar didn't answer. Try again in a minute.";
+  };
+  // the week's meetings on the company's calendar, when it's connected
+  const week7 = async (): Promise<{ account: string | null; meetings: Meeting[]; error: string | null }> => {
+    const account = await calendarAccount();
     if (account === null) return { account, meetings: [], error: null };
     try {
-      return { account, meetings: await listMeetings(new Date(`${monday}T00:00:00+05:30`), new Date(`${addDays(monday, 7)}T00:00:00+05:30`), who), error: null };
+      return { account, meetings: await listMeetings(weekFrom, weekTo), error: null };
     } catch (err) {
-      const why = err instanceof Error ? err.message : "";
-      // Google's own wording names project numbers and console links; say what it means
-      const error = /has not been used|is disabled/i.test(why)
-        ? "Google Calendar is switched off for the app's Google project. Turn on the Google Calendar API in Google Cloud, then reload."
-        : /invalid_grant|refresh/i.test(why)
-          ? who
-            ? "Your calendar connection has expired. Connect it again below."
-            : "The Google Calendar connection has expired. Connect it again from Integrations."
-          : "Google Calendar didn't answer. Try again in a minute.";
-      return { account, meetings: [], error };
+      return { account, meetings: [], error: problem(err, false) };
     }
   };
-  // their own calendar beside the company's (Ashmit, 2 Dec 2026): only when
-  // it's really them, never while Level 1 is looking as someone
-  const myWeek = async () => ((await getRealUserId()) === viewer.id ? { ...(await week7(viewer.id)), real: true } : { account: null, meetings: [], error: null, real: false });
-
+  // their own beside it (Ashmit, 2 Dec 2026): every calendar they show and
+  // their Google Tasks (lib/googleCalendar listMyWeek). Only when it's really
+  // them, never while Level 1 is looking as someone.
+  const myWeek = async () => {
+    const none = { account: null as string | null, meetings: [] as Meeting[], error: null as string | null, reconnect: false, tasksOff: false };
+    if ((await getRealUserId()) !== viewer.id) return { ...none, real: false };
+    const account = await calendarAccount(viewer.id);
+    if (account === null) return { ...none, real: true };
+    try {
+      return { ...none, ...(await listMyWeek(weekFrom, weekTo, viewer.id)), account, real: true };
+    } catch (err) {
+      return { ...none, account, error: problem(err, true), real: true };
+    }
+  };
 
   // all of it side by side, Google included: nothing here waits on anything else
   const [tasks, work, users, teams, kinds, calendar, own, googleApp, mine, extras, , productionLevel3, popupDue, realId, numbers, stateRow] = await Promise.all([
@@ -83,7 +99,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       where: { holders: { some: { id: viewer.id } }, team: { slug: "production" } },
       select: ROLE_KINDS_SELECT,
     }),
-    week7(null),
+    week7(),
     myWeek(),
     prisma.appSetting.findUnique({ where: { key: DRIVE_SETTINGS.clientId } }),
     // notices for this person
@@ -238,7 +254,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         connected: calendar.account !== null,
         error: calendar.error,
         clientId: googleApp?.value ?? "",
-        mine: { can: own.real && !!googleApp?.value, account: own.account, error: own.error },
+        mine: { can: own.real && !!googleApp?.value, account: own.account, error: own.error, reconnect: own.reconnect, tasksOff: own.tasksOff },
         // back from Google without a connection (api/google/callback)
         connectError: calendarError ? calendarError.slice(0, 200) : null,
       }}

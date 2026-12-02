@@ -56,14 +56,24 @@ export function forgetCalendarToken(who: string | null) {
   cached.delete(who ?? "");
 }
 
-async function calendar<T>(path: string, init?: RequestInit, who: string | null = null): Promise<T> {
-  const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/${path}`, {
-    ...init,
-    headers: { Authorization: `Bearer ${await token(who)}`, "Content-Type": "application/json" },
-  });
+// Google's answer, or its error: `scope` when the connection wasn't allowed
+// to ask (connected before it asked for more), its own words otherwise
+class GoogleError extends Error {
+  constructor(message: string, readonly scope: boolean) {
+    super(message);
+  }
+}
+async function google<T>(url: string, who: string | null, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${await token(who)}`, "Content-Type": "application/json" } });
   const body = await res.json();
-  if (!res.ok) throw new Error(body?.error?.message ?? `Google Calendar answered ${res.status}.`);
+  if (!res.ok) {
+    const why: string = body?.error?.message ?? `Google answered ${res.status}.`;
+    throw new GoogleError(why, res.status === 403 && /insufficient|scope/i.test(`${why} ${JSON.stringify(body?.error?.details ?? body?.error?.errors ?? "")}`));
+  }
   return body as T;
+}
+async function calendar<T>(path: string, init?: RequestInit, who: string | null = null): Promise<T> {
+  return google<T>(`https://www.googleapis.com/calendar/v3/calendars/primary/${path}`, who, init);
 }
 
 export type Meeting = {
@@ -76,6 +86,8 @@ export type Meeting = {
   meet: string | null;
   link: string | null;
   people: number;
+  // a Google Task with a due day, not a meeting (someone's own calendar)
+  task?: boolean;
 };
 
 type GEvent = {
@@ -119,6 +131,72 @@ const weekOf = unstable_cache(
   { revalidate: 60, tags: [MEETINGS_TAG] },
 );
 export const listMeetings = (from: Date, to: Date, who: string | null = null): Promise<Meeting[]> => weekOf(from.toISOString(), to.toISOString(), who ?? "");
+
+// Someone's own week (Ashmit, 2 Dec 2026: "I have three tasks for tomorrow
+// and see one"): every calendar they have ticked in Google Calendar, not just
+// the main one, and their Google Tasks with a due day, as Google Calendar
+// itself shows them. `reconnect`: their connection was made before it asked
+// for these, so only the main calendar could be read; `tasksOff`: Google
+// Tasks isn't switched on for the app's Google project.
+export type MyWeek = { meetings: Meeting[]; reconnect: boolean; tasksOff: boolean };
+type GTask = { id: string; title?: string; due?: string; status?: string; webViewLink?: string };
+const myWeekOf = unstable_cache(
+  async (from: string, to: string, who: string): Promise<MyWeek> => {
+    const q = new URLSearchParams({ timeMin: from, timeMax: to, singleEvents: "true", orderBy: "startTime", maxResults: "250" });
+    let reconnect = false;
+    let tasksOff = false;
+    // the calendars they show, else (an older connection) the main one
+    const ids = await google<{ items?: { id: string; selected?: boolean; hidden?: boolean }[] }>("https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=50", who)
+      .then((b) => (b.items ?? []).filter((c) => c.selected !== false && !c.hidden).map((c) => c.id))
+      .catch((err) => {
+        if (err instanceof GoogleError && err.scope) reconnect = true;
+        else throw err;
+        return ["primary"];
+      });
+    const events = await Promise.all(
+      (ids.length ? ids : ["primary"]).map((id) =>
+        google<{ items?: GEvent[] }>(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(id)}/events?${q}`, who)
+          .then((b) => (b.items ?? []).filter((e) => e.status !== "cancelled").map(toMeeting))
+          // one calendar that won't answer doesn't hide the rest
+          .catch((err) => {
+            if (id === "primary" || ids.length === 1) throw err;
+            return [] as Meeting[];
+          }),
+      ),
+    );
+    // Google Tasks due this week, not yet done: each on its day
+    const tasks = await google<{ items?: { id: string }[] }>("https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=20", who)
+      .then((lists) =>
+        Promise.all(
+          (lists.items ?? []).map((l) =>
+            google<{ items?: GTask[] }>(
+              `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(l.id)}/tasks?${new URLSearchParams({ dueMin: from, dueMax: to, showCompleted: "false", showHidden: "false", maxResults: "100" })}`,
+              who,
+            ).then((b) => b.items ?? []),
+          ),
+        ),
+      )
+      .then((all) =>
+        all.flat().flatMap((t): Meeting[] => {
+          if (!t.due || t.status === "completed") return [];
+          const day = t.due.slice(0, 10);
+          return [{ id: `task-${t.id}`, title: t.title || "Task", start: `${day}T00:00:00+05:30`, end: `${day}T00:00:00+05:30`, allDay: true, meet: null, link: t.webViewLink ?? null, people: 0, task: true }];
+        }),
+      )
+      .catch((err) => {
+        if (err instanceof GoogleError && err.scope) reconnect = true;
+        else if (/has not been used|is disabled/i.test(err instanceof Error ? err.message : "")) tasksOff = true;
+        return [] as Meeting[];
+      });
+    // each once: a meeting on two of their calendars shows on both
+    const seen = new Set<string>();
+    const meetings = [...events.flat(), ...tasks].filter((m) => !seen.has(m.id) && !!seen.add(m.id));
+    return { meetings, reconnect, tasksOff };
+  },
+  ["calendar-my-week"],
+  { revalidate: 60, tags: [MEETINGS_TAG] },
+);
+export const listMyWeek = (from: Date, to: Date, who: string): Promise<MyWeek> => myWeekOf(from.toISOString(), to.toISOString(), who);
 
 // A meeting on the calendar, with a Meet link, and an invite to each person
 export async function createMeeting(input: { title: string; start: Date; end: Date; attendees: string[]; description?: string }): Promise<Meeting> {
