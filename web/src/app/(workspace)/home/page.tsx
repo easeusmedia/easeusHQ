@@ -11,7 +11,7 @@ import { STAGE, stageLabel, stageMeaning } from "@/lib/stages";
 import { WORK_TASK_STAGE } from "@/lib/workTaskStages";
 import { addDays, dayOf, daysBetween, mondayOf, shortDay } from "@/lib/editorKpi";
 import { DRIVE_SETTINGS } from "@/lib/drive";
-import { calendarAccount, listMeetings, listMyWeek, type Meeting, myCalendarApp } from "@/lib/googleCalendar";
+import { calendarAccount, listMeetings, listMyWeek, type Meeting, myCalendarApp, listSharedWeek, sharedCalendar } from "@/lib/googleCalendar";
 import { sweepIfDue } from "@/lib/taskTrack";
 import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { billingReminders } from "@/lib/billingReminders";
@@ -75,6 +75,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const myWeek = async () => {
     const none = { account: null as string | null, meetings: [] as Meeting[], error: null as string | null, reconnect: false, tasksOff: false };
     if ((await getRealUserId()) !== viewer.id) return { ...none, real: false };
+    // added for them by an admin (lib/googleCalendar sharedCalendar)
+    const shared = await sharedCalendar(viewer.id);
+    if (shared) {
+      try {
+        return { ...none, meetings: await listSharedWeek(weekFrom, weekTo, shared), account: shared, real: true };
+      } catch {
+        return { ...none, account: shared, error: "Your calendar isn't shared with the company account any more. Share it again in Google Calendar.", real: true };
+      }
+    }
     const account = await calendarAccount(viewer.id);
     if (account === null) return { ...none, real: true };
     try {
@@ -255,7 +264,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         connected: calendar.account !== null,
         error: calendar.error,
         clientId: googleApp?.value ?? "",
-        mine: { can: own.real && !!mineApp, clientId: mineApp?.clientId ?? "", account: own.account, error: own.error, reconnect: own.reconnect, tasksOff: own.tasksOff },
+        mine: { can: own.real, clientId: mineApp?.clientId ?? "", account: own.account, error: own.error, reconnect: own.reconnect, tasksOff: own.tasksOff },
         // back from Google without a connection (api/google/callback)
         connectError: calendarError ? calendarError.slice(0, 200) : null,
       }}
