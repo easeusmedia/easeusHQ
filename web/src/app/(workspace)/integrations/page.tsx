@@ -16,6 +16,7 @@ import { myClaudeConnection } from "./actions";
 import { GmailIntegration } from "./GmailIntegration";
 import { CalendarIntegration } from "./CalendarIntegration";
 import { calendarAccount } from "@/lib/googleCalendar";
+import { getRealUserId } from "@/lib/auth";
 import { gmailAccount, gmailCanSend } from "@/lib/gmail";
 import { claudeKey } from "@/lib/claude";
 import { AI_ADMIN_KEY, aiSpend } from "@/lib/ai";
@@ -37,6 +38,9 @@ export default async function IntegrationsPage({
 
   // every connection's settings side by side: nothing here waits on anything
   // else, and the Apify accounts are a call out to Apify each
+  // their own calendar: only when it's really them, not Level 1 looking as someone
+  const realId = await getRealUserId();
+  const myCalendar = realId === user.id ? await calendarAccount(user.id) : null;
   const [settings, fio, notion, brandAssets, taskDb, clientDb, apify, claude, aiAdmin, spend, gmail, salesGmail, calendar, gmailSends, connection] = await Promise.all([
     driveSettings(),
     // Connected only while Adobe still takes it (a stored token can be dead)
@@ -103,7 +107,7 @@ export default async function IntegrationsPage({
       <GmailIntegration account={gmail} canSend={gmailSends} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} />
       <GmailIntegration inbox="sales" account={salesGmail} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} />
 
-      <CalendarIntegration account={calendar} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} />
+      <CalendarIntegration account={calendar} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} mine={myCalendar} />
 
       <AnalyticsIntegration apifyAccounts={apify.map((a) => a ?? { username: "Not accepted", left: null })} />
 

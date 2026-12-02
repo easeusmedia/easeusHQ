@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PrefetchLink as Link } from "@/app/(workspace)/PrefetchLink";
 import { useRouter } from "next/navigation";
 import {
@@ -19,7 +19,6 @@ import {
   ListChecks,
   Maximize2,
   MessageSquare,
-  PenLine,
   Plus,
   Receipt,
   StickyNote,
@@ -41,14 +40,15 @@ import type { WorkTaskCardData } from "../my-tasks/WorkTaskCard";
 import { TaskDetailsDialog } from "../TaskDetailsDialog";
 import type { TaskTagOption } from "../TaskTagPicker";
 import { addDays, daysBetween, shortDay, weekday } from "@/lib/editorKpi";
-import { calendarConsentUrl } from "@/lib/driveClient";
+import { calendarConsentUrl, myCalendarConsentUrl } from "@/lib/driveClient";
 import type { Role } from "@/lib/workflow";
 import type { Meeting } from "@/lib/googleCalendar";
-import { addNotice, clearNotice, forwardNotice, hideNotice, noticesSeen, scheduleMeeting, setNoticeRemark } from "./actions";
+import { addNotice, clearNotice, disconnectMyCalendar, forwardNotice, hideNotice, noticeDone, noticeLater, noticesSeen, noticeToTask, scheduleMeeting } from "./actions";
 import { warmTask } from "../taskWarm";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { useFrozen } from "../FrozenTasks";
 import { MENU_ITEM, MoreMenu } from "../MoreMenu";
+import type { HomeClient, HomeNumberGroup } from "./numbers";
 
 export type HomeItem = {
   key: string;
@@ -87,6 +87,13 @@ export type Notice = {
   remark?: string | null;
   forwardedBy?: string | null;
   forwardRemark?: string | null;
+  // made into a task (lib/noticeState): the client it's about, the task's
+  // name to start from, what Done says ("Mark invoiced"), and the task once
+  // made: who has it, when it's due, whether that's passed
+  clientId?: string;
+  taskTitle?: string;
+  doneLabel?: string;
+  task?: { who: string; due: string | null; late: boolean };
 };
 
 type Env = { editors: { id: string; name: string }[]; projects: Project[]; taskTags: TaskTagOption[]; actingRole: Role; actingUserId: string };
@@ -149,10 +156,11 @@ function Section({
   count?: number;
   collapsed: boolean;
   onCollapse: () => void;
-  // fills its share of the column (lists) or keeps to its size (the calendar)
+  // a list, that scrolls inside itself past a good height; or (the
+  // calendar) always its own size
   grow?: boolean;
-  // a bigger share for now (a form open in it), so the form and the list
-  // under it both fit rather than being cut off; the rest give way
+  // more room for now (a form open in it), so the form and the list under
+  // it both fit rather than being cut off
   roomy?: boolean;
   // moved by hand on Home; elsewhere (the Sales home's notices) it stays put
   drag?: Drag;
@@ -163,13 +171,11 @@ function Section({
     <section
       ref={drag?.mount(id)}
       data-section={id}
-      // folding changes only its share of the column (the basis stays 0), so it
-      // eases between sizes; switching to a content-sized basis made it jump
-      // taller, then shrink (and drop to nothing before opening). It never goes
-      // below its header.
-      className={`relative flex min-h-[51px] flex-col rounded-2xl transition-[flex-grow] duration-300 ease-out ${
-        !grow ? "flex-none" : collapsed ? "lg:flex-[0_1_0]" : roomy ? "lg:flex-[4_1_0]" : "lg:flex-[1_1_0]"
-      } ${lifted ? "z-20" : ""}`}
+      // its own height, never a share of the screen (Ashmit, 2 Dec 2026: with
+      // My tasks, Calendar and Notices all open, sharing left each too little
+      // to read). The page scrolls instead; a long list scrolls inside itself.
+      // It never goes below its header.
+      className={`relative flex min-h-[51px] flex-none flex-col rounded-2xl ${lifted ? "z-20" : ""}`}
     >
       {/* the slot it leaves while it's carried: where it will land */}
       <div aria-hidden className={`pointer-events-none absolute inset-0 rounded-2xl border border-dashed border-white/15 bg-white/[0.03] transition-opacity duration-300 motion-reduce:transition-none ${lifted ? "" : "opacity-0"}`} />
@@ -199,9 +205,15 @@ function Section({
       </header>
       <div
         inert={collapsed}
-        className={`grid min-h-0 transition-[grid-template-rows,opacity] duration-300 ease-out ${grow ? "lg:flex-1" : ""} ${collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]"}`}
+        className={`grid min-h-0 transition-[grid-template-rows,opacity] duration-300 ease-out ${collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]"}`}
       >
-        <div className="min-h-0 overflow-y-auto max-lg:max-h-[70vh]">
+        {/* how tall before it scrolls: Work in progress nearly the screen, a
+            list beside it room for six or seven, more with a form open in it */}
+        <div
+          className={`min-h-0 overflow-y-auto ${
+            !grow ? "" : id === "work" ? "max-h-[70vh] lg:max-h-[calc(100dvh-9rem)]" : roomy ? "max-h-[min(85vh,48rem)]" : "max-h-[min(70vh,30rem)]"
+          }`}
+        >
           <div className="px-4 pb-4 sm:px-5">{children}</div>
         </div>
       </div>
@@ -233,6 +245,80 @@ function dueText(due: string | null, today: string): { text: string; pill: strin
   // yellow pulled the eye from everything else, blue read like the rest
   if (due === today) return { text: "Due today", pill: "bg-white/[0.12] text-foreground ring-1 ring-white/[0.2]" };
   return { text: `Due ${shortDay(due)}`, pill: "bg-white/[0.07] text-foreground/70" };
+}
+
+// Every active client across the top (Ashmit, 2 Dec 2026), each opening
+// its page: what's open for them, and what's late in red
+function ClientStrip({ clients, newClients }: { clients: HomeClient[]; newClients: number }) {
+  if (!clients.length) return null;
+  return (
+    <section aria-label="Active clients" className="panel shrink-0 rounded-2xl px-4 py-3">
+      <div className="mb-2 flex items-center gap-2">
+        <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted">Active clients</h2>
+        <span className="rounded-full bg-accent/15 px-1.5 py-px text-[11px] font-medium tabular-nums text-accent">{clients.length}</span>
+        {newClients > 0 && <span className="text-[11px] text-muted">+{newClients} this month</span>}
+        <Link href="/clients" className="ml-auto flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground">
+          All clients <ArrowUpRight size={12} />
+        </Link>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+        {clients.map((c) => (
+          <Link
+            key={c.id}
+            href={`/clients/${c.slug}`}
+            title={c.niche ?? undefined}
+            className="flex min-w-0 items-center gap-2.5 rounded-xl bg-white/[0.03] px-2.5 py-2 ring-1 ring-white/[0.06] transition-colors hover:bg-white/[0.07]"
+          >
+            {c.logo ? (
+              // eslint-disable-next-line @next/next/no-img-element -- the logo's own small route, as on the Clients page
+              <img src={c.logo} alt="" className="photo shrink-0" style={{ width: 28, height: 28 }} />
+            ) : (
+              <Avatar name={c.name} size={28} />
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{c.name}</span>
+              <span className="block truncate text-[11px] tabular-nums text-muted">
+                {c.open} open
+                {c.late > 0 && <span className="text-rose-300"> · {c.late} late</span>}
+              </span>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// The numbers across the top (home/numbers): each group in its own panel,
+// each number opening the page behind it. Sales reads left to right, lead to
+// client. Red when it needs fixing; muted at zero.
+function NumberStrip({ groups, onLate }: { groups: HomeNumberGroup[]; onLate: () => void }) {
+  if (!groups.length) return null;
+  return (
+    <div className="flex shrink-0 flex-wrap gap-3">
+      {groups.map((g) => (
+        <div key={g.title} className="panel min-w-0 flex-auto rounded-2xl px-4 py-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{g.title}</p>
+          <div className="mt-1.5 grid grid-cols-2 gap-x-5 gap-y-2 sm:flex sm:flex-wrap sm:items-start sm:gap-x-4">
+            {g.items.map((n, i) => (
+              <Fragment key={n.key}>
+                {g.funnel && i > 0 && <ChevronRight size={14} aria-hidden className="mt-2.5 hidden shrink-0 text-muted/40 sm:block" />}
+                <Link
+                  href={n.href}
+                  // Late tasks is this page's own Overdue
+                  onClick={n.key === "late" ? (e) => { e.preventDefault(); onLate(); } : undefined}
+                  className="-mx-1.5 min-w-0 rounded-lg px-1.5 py-0.5 transition-colors hover:bg-white/[0.05]">
+                  <p className={`text-xl font-semibold tabular-nums tracking-tight ${n.alarm ? "text-rose-300" : n.value === 0 ? "text-muted" : "text-foreground"}`}>{n.value}</p>
+                  <p className="text-xs text-muted sm:whitespace-nowrap">{n.label}</p>
+                  {n.note && <p className="text-[11px] text-muted/80 sm:whitespace-nowrap">{n.note}</p>}
+                </Link>
+              </Fragment>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 // one piece of work as a card: what it is, a line under it, whether it's
@@ -320,6 +406,10 @@ export function HomeView({
   canMeet,
   canNote,
   canForward,
+  numbers = [],
+  clients = [],
+  newClients = 0,
+  teamWork = false,
   items,
   notices,
   popup = false,
@@ -338,12 +428,28 @@ export function HomeView({
   canNote: boolean;
   // Level 1 and 2: remark on and forward their notices
   canForward: boolean;
+  // the numbers across the top, by group (home/numbers); none for Level 3
+  numbers?: HomeNumberGroup[];
+  // every active client they see, as a card across the top
+  clients?: HomeClient[];
+  newClients?: number;
+  // whether a person's name in Work in progress opens their Team work
+  teamWork?: boolean;
   items: HomeItem[];
   notices: Notice[];
   // the day's first look: the notices open in a window (NoticesPopup)
   popup?: boolean;
   meetings: Meeting[];
-  calendar: { connected: boolean; error: string | null; clientId: string };
+  calendar: {
+    connected: boolean;
+    error: string | null;
+    clientId: string;
+    // their own Google Calendar beside the company's: whether they can connect
+    // it here (it's really them), the account, what went wrong; why the last
+    // try to connect it failed (Google's word, from the address)
+    mine?: { can: boolean; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
+    connectError?: string | null;
+  };
   people: { id: string; name: string }[];
   composer: { projects: Project[]; assignees: { id: string; name: string }[]; kinds: TodoKind[] };
   env: Env;
@@ -594,12 +700,25 @@ export function HomeView({
             const isOpen = !folded.has(k);
             return (
               <div key={g.name} className="rounded-[1.25rem] bg-white/[0.025] p-2 ring-1 ring-white/[0.06]">
-                <button type="button" onClick={() => fold(k)} aria-expanded={isOpen} className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left">
-                  {person && <Avatar name={person.name} size={28} />}
-                  <span className="truncate text-base font-semibold tracking-tight">{g.name}</span>
-                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-xs font-medium tabular-nums text-muted">{g.items.length}</span>
-                  <ChevronDown size={15} className={`ml-auto shrink-0 text-muted transition-transform duration-300 ${isOpen ? "" : "-rotate-90"}`} />
-                </button>
+                <div className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5">
+                  {/* a person's name opens their Team work (Ashmit, 2 Dec 2026); the rest folds */}
+                  {person && teamWork ? (
+                    <Link href={`/team-work?person=${person.id}`} title={`Open ${person.name}'s work`} className="group/name flex min-w-0 items-center gap-2.5">
+                      <Avatar name={person.name} size={28} />
+                      <span className="truncate text-base font-semibold tracking-tight underline-offset-4 group-hover/name:underline">{g.name}</span>
+                      <ArrowUpRight size={13} className="shrink-0 text-muted opacity-0 transition-opacity group-hover/name:opacity-100" />
+                    </Link>
+                  ) : (
+                    <>
+                      {person && <Avatar name={person.name} size={28} />}
+                      <span className="truncate text-base font-semibold tracking-tight">{g.name}</span>
+                    </>
+                  )}
+                  <button type="button" onClick={() => fold(k)} aria-expanded={isOpen} aria-label={`${isOpen ? "Fold" : "Open"} ${g.name}`} className="flex flex-1 items-center gap-2.5 self-stretch text-left">
+                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-xs font-medium tabular-nums text-muted">{g.items.length}</span>
+                    <ChevronDown size={15} className={`ml-auto shrink-0 text-muted transition-transform duration-300 ${isOpen ? "" : "-rotate-90"}`} />
+                  </button>
+                </div>
                 {/* its work, card under card, as in My tasks */}
                 <Fold open={isOpen}>
                   <div className="pt-1.5">
@@ -715,6 +834,9 @@ export function HomeView({
         canNote={canNote}
         canForward={canForward}
         people={people.filter((p) => p.id !== meId)}
+        assignees={composer.assignees}
+        meId={meId}
+        today={today}
         onOpen={(key) => items.some((i) => i.key === key) && open(key)}
         collapsed={layout.collapsed.includes("notices")}
         onCollapse={() => collapse("notices")}
@@ -724,9 +846,8 @@ export function HomeView({
   };
 
   return (
-    // the page's own height: everything below the top bar fills the screen,
-    // and each section scrolls inside itself
-    <div className="relative isolate flex flex-col gap-4 lg:h-[calc(100dvh-2*var(--page-pad))]">
+    // as tall as it needs: the page scrolls, and a long list inside its section
+    <div className="relative isolate flex flex-col gap-4">
       <header className="flex shrink-0 flex-wrap items-end gap-x-6 gap-y-4 pt-1">
         <div className="mr-auto min-w-0">
           <p className="greet-in text-sm text-muted">
@@ -760,13 +881,24 @@ export function HomeView({
         </div>
       </header>
 
-      <div className={`relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] ${dragging ? "cursor-grabbing select-none" : ""}`}>
+      <ClientStrip clients={clients} newClients={newClients} />
+
+      <NumberStrip
+        groups={numbers}
+        onLate={() => {
+          setShow("overdue");
+          setTimes(0);
+          if (layout.collapsed.includes("work")) collapse("work");
+        }}
+      />
+
+      <div className={`relative grid items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] ${dragging ? "cursor-grabbing select-none" : ""}`}>
         {layout.columns.map((col, i) => (
           <div
             key={i}
             data-column={i}
             // an empty column is open space: a section carried there shows its slot
-            className={`flex min-h-0 flex-col gap-4 ${!col.length ? "max-lg:hidden" : ""}`}
+            className={`flex min-h-0 flex-col gap-4 ${!col.length ? "max-lg:hidden lg:min-h-40" : ""}`}
           >
             {col.map((id) => sections[id])}
           </div>
@@ -812,13 +944,33 @@ function CalendarSection({
   day: string;
   setDay: (d: string) => void;
   meetings: Meeting[];
-  calendar: { connected: boolean; error: string | null; clientId: string };
+  calendar: {
+    connected: boolean;
+    error: string | null;
+    clientId: string;
+    // their own Google Calendar beside the company's: whether they can connect
+    // it here (it's really them), the account, what went wrong; why the last
+    // try to connect it failed (Google's word, from the address)
+    mine?: { can: boolean; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
+    connectError?: string | null;
+  };
   collapsed: boolean;
   onCollapse: () => void;
   drag: Drag;
 }) {
   const days = Array.from({ length: 7 }, (_, n) => addDays(monday, n));
   const onDay = meetings.filter((m) => istDay(m.start) === day);
+  const mine = calendar.mine;
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  // to Google's own page, in this window, and back to Home (api/google/callback)
+  const connectMine = () => window.location.assign(myCalendarConsentUrl(calendar.clientId, window.location.origin));
+  async function disconnect() {
+    setBusy(true);
+    await disconnectMyCalendar().catch(() => {});
+    setBusy(false);
+    router.refresh();
+  }
   const arrow = "relative flex size-7 items-center justify-center rounded-full text-muted ring-1 ring-white/[0.08] transition-colors hover:bg-white/[0.06] hover:text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5";
   return (
     <Section
@@ -861,21 +1013,45 @@ function CalendarSection({
         })}
       </div>
       <div className="mt-4 flex flex-col gap-2">
-        {!calendar.connected ? (
+        {!calendar.connected && !mine?.account ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-white/[0.1] px-5 py-5 text-center">
-            <p className="text-xs leading-relaxed text-muted">Connect easeus.media@gmail.com&apos;s Google Calendar to see meetings here.</p>
-            {calendar.clientId && (
-              <button type="button" onClick={() => window.location.assign(calendarConsentUrl(calendar.clientId, window.location.origin))} className={ADD_BUTTON}>
-                <CalendarDays size={14} /> Connect Google Calendar
-              </button>
-            )}
+            <p className="text-xs leading-relaxed text-muted">Connect your Google Calendar to see your meetings here.</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {mine?.can && (
+                <button type="button" onClick={connectMine} className={ADD_BUTTON}>
+                  <CalendarDays size={14} /> Connect my calendar
+                </button>
+              )}
+              {calendar.clientId && (
+                <button type="button" onClick={() => window.location.assign(calendarConsentUrl(calendar.clientId, window.location.origin))} className="text-xs text-muted transition-colors hover:text-foreground">
+                  Connect the company calendar
+                </button>
+              )}
+            </div>
           </div>
-        ) : calendar.error ? (
+        ) : calendar.connected && calendar.error ? (
           <p className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-sm text-rose-200">{calendar.error}</p>
         ) : onDay.length === 0 ? (
           <p className="rounded-2xl bg-white/[0.025] px-4 py-4 text-center text-sm text-muted">No meetings {day === today ? "today" : `on ${WEEKDAY[weekday(day)]} ${shortDay(day)}`}</p>
         ) : (
-          onDay.map((m) => (
+          onDay.map((m) =>
+            m.task ? (
+              // a Google Task due that day (their own calendar): ticked off in Google
+              <div key={m.id} className="flex gap-3">
+                <p className="w-14 shrink-0 pt-3 text-right text-xs text-muted">Task</p>
+                <a
+                  href={m.link ?? "https://calendar.google.com/calendar/u/0/r/tasks"}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="relative flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-2xl bg-emerald-400/[0.07] py-2.5 pr-3 pl-4 ring-1 ring-emerald-400/20 transition-colors hover:bg-emerald-400/[0.11]"
+                >
+                  <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-emerald-400" />
+                  <ListChecks size={14} className="shrink-0 text-emerald-300" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.title}</span>
+                  <ArrowUpRight size={13} className="shrink-0 text-muted" />
+                </a>
+              </div>
+            ) : (
             <div key={m.id} className="flex gap-3">
               <p className="w-14 shrink-0 pt-3 text-right text-xs text-muted tabular-nums">{m.allDay ? "All day" : clock(m.start)}</p>
               <div className="relative min-w-0 flex-1 overflow-hidden rounded-2xl bg-accent/[0.09] py-2.5 pr-3 pl-4 ring-1 ring-accent/20">
@@ -897,7 +1073,48 @@ function CalendarSection({
                 )}
               </div>
             </div>
-          ))
+            ),
+          )
+        )}
+        {/* their own calendar (Ashmit, 2 Dec 2026): connect it here, from
+            whichever Google account they use; or see which one it is */}
+        {calendar.connectError && (
+          <p className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-xs text-rose-200">
+            Your calendar didn&apos;t connect{calendar.connectError === "access_denied" ? ": Google said no. If it said the app is blocked, ask Abhishek to add your email in Google." : `: ${calendar.connectError}`}
+          </p>
+        )}
+        {mine?.error && <p className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-xs text-rose-200">{mine.error}</p>}
+        {/* connected before it asked for every calendar and Google Tasks: once more, and they all show */}
+        {mine?.reconnect && (
+          <div className="flex items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs text-amber-100">
+            <span className="min-w-0 flex-1">Connect once more to see all your calendars and your Google Tasks here, not just your main calendar.</span>
+            <button type="button" onClick={connectMine} className={ADD_BUTTON}>
+              <CalendarDays size={14} /> Connect again
+            </button>
+          </div>
+        )}
+        {mine?.tasksOff && (
+          <p className="rounded-2xl bg-white/[0.03] px-4 py-3 text-xs text-muted">Your Google Tasks can&apos;t show yet: Google Tasks is switched off for the app&apos;s Google project. Abhishek can turn on the Google Tasks API in Google Cloud.</p>
+        )}
+        {mine?.can && (calendar.connected || mine.account !== null) && (
+          <div className="mt-1 flex items-center gap-2 border-t border-white/[0.06] pt-3 text-xs text-muted">
+            {mine.account !== null ? (
+              <>
+                <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
+                <span className="min-w-0 flex-1 truncate">Your calendar{mine.account ? `: ${mine.account}` : ""}</span>
+                <button type="button" onClick={disconnect} disabled={busy} className="shrink-0 transition-colors hover:text-foreground disabled:opacity-50">
+                  Disconnect
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1">See your own meetings here too</span>
+                <button type="button" onClick={connectMine} className={ADD_BUTTON}>
+                  <CalendarDays size={14} /> Connect my calendar
+                </button>
+              </>
+            )}
+          </div>
         )}
       </div>
     </Section>
@@ -1006,6 +1223,9 @@ export function NoticesSection({
   canNote,
   canForward,
   people,
+  assignees = [],
+  meId = "",
+  today = "",
   onOpen,
   collapsed,
   onCollapse,
@@ -1015,6 +1235,11 @@ export function NoticesSection({
   canNote: boolean;
   canForward: boolean;
   people: { id: string; name: string }[];
+  // who a task made from a notice can go to (Level 1 and 2), them included
+  assignees?: { id: string; name: string }[];
+  // Home's: Done, Task and Later on each (Sales' home keeps its ⋯ menu only)
+  meId?: string;
+  today?: string;
   onOpen: (key: string) => void;
   collapsed: boolean;
   onCollapse: () => void;
@@ -1038,26 +1263,15 @@ export function NoticesSection({
     window.addEventListener("easeus:undo", reset);
     return () => window.removeEventListener("easeus:undo", reset);
   }, []);
-  // the notice whose remark is being written, or that's being forwarded
-  const [remarking, setRemarking] = useState<string | null>(null);
+  // the notice being forwarded, and the remark it goes with
   const [draft, setDraft] = useState("");
   const [forwarding, setForwarding] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [sent, setSent] = useState<string | null>(null);
 
-  async function saveRemark(n: Notice) {
-    if (!n.id) return;
-    setBusy(true);
-    const res = await setNoticeRemark(n.id, draft).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
-    setBusy(false);
-    if (res.error) return setError(res.error);
-    setRemarking(null);
-    router.refresh();
-  }
-
   async function forward(n: Notice) {
     setBusy(true);
-    const res = await forwardNotice(n.id ? { id: n.id } : { text: n.text }, picked).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
+    const res = await forwardNotice(n.id ? { id: n.id } : { text: n.text }, picked, draft).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
     setBusy(false);
     if (res.error) return setError(res.error);
     setForwarding(null);
@@ -1080,6 +1294,57 @@ export function NoticesSection({
     }
     router.refresh();
   }
+
+  // Done, Later: it folds away as Clear does, and comes back if the save fails
+  async function settle(n: Notice, run: () => Promise<{ error?: string }>) {
+    const k = n.key;
+    setLater(null);
+    setLeaving((s) => new Set(s).add(k));
+    setTimeout(() => setGone((s) => new Set(s).add(k)), 300);
+    const res = await run().catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
+    if (res.error) {
+      setError(res.error);
+      setGone((s) => new Set([...s].filter((x) => x !== k)));
+      setLeaving((s) => new Set([...s].filter((x) => x !== k)));
+    }
+    router.refresh();
+  }
+  const done = (n: Notice) => settle(n, () => noticeDone({ key: n.key, id: n.id }));
+  const putOff = (n: Notice, day: string) => settle(n, () => noticeLater(n.key, day));
+
+  // a task made from it: its name, who has it, when it's due
+  const [tasking, setTasking] = useState<string | null>(null);
+  const [task, setTask] = useState({ title: "", who: meId, due: today });
+  const [later, setLater] = useState<string | null>(null);
+  const [made, setMade] = useState<string | null>(null);
+  const startTask = (n: Notice) => {
+    setForwarding(null);
+    setLater(null);
+    setTask({ title: n.taskTitle ?? n.text, who: meId, due: today });
+    setTasking(n.key);
+  };
+  async function makeTask(n: Notice) {
+    setBusy(true);
+    setError(null);
+    const res = await noticeToTask({ key: n.key, clientId: n.clientId }, { title: task.title, assignedToId: task.who, due: task.due }).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
+    setBusy(false);
+    if (res.error) return setError(res.error);
+    setTasking(null);
+    setMade(n.key);
+    setTimeout(() => setMade((k) => (k === n.key ? null : k)), 2500);
+    router.refresh();
+  }
+  const acts = !!today && !!meId;
+  const nextMonday = acts ? addDays(today, (8 - weekday(today)) % 7 || 7) : "";
+  const LATER = acts
+    ? [
+        { label: "Tomorrow", day: addDays(today, 1) },
+        { label: "In 3 days", day: addDays(today, 3) },
+        { label: "Next week", day: nextMonday },
+      ]
+    : [];
+  const others = assignees.filter((p) => p.id !== meId);
+  const CHIP = "chip flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs";
 
   async function add() {
     if (!text.trim()) return setWriting(false);
@@ -1147,13 +1412,6 @@ export function NoticesSection({
                   {n.sub && <p className="mt-0.5 text-xs text-muted">{n.sub}</p>}
                   {/* passed on with a remark: the forwarder's words */}
                   {n.forwardRemark && <p className="mt-1 text-xs text-foreground/75">&ldquo;{n.forwardRemark}&rdquo;</p>}
-                  {/* their own remark on it */}
-                  {n.remark && remarking !== n.key && (
-                    <p className="mt-1 flex items-start gap-1.5 text-xs text-foreground/75">
-                      <PenLine size={11} className="mt-[3px] shrink-0 text-muted" />
-                      {n.remark}
-                    </p>
-                  )}
                   {sent === n.key && <p className="fade-in mt-1 text-xs text-emerald-300">Forwarded</p>}
                 </div>
                 {n.href && <ArrowUpRight size={14} className="shrink-0 text-muted transition-colors group-hover:text-foreground" />}
@@ -1180,52 +1438,135 @@ export function NoticesSection({
                     {card}
                     {/* what can be done with it, in a menu at its corner (beside the card's link, not in it) */}
                     <div className="absolute top-2 right-2">
-                      <MoreMenu label="Notice options" width={180} height={130}>
+                      {/* everything to do with it, in one place (Ashmit, 2 Dec 2026):
+                          Done, a task, Later, Forward with a remark; no Dismiss, and no
+                          remark on its own: a remark goes to someone, with Forward */}
+                      <MoreMenu label="Notice options" width={200} height={190}>
                         {(close) => (
                           <>
-                            {canForward && n.id && (
-                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setForwarding(null); setDraft(n.remark ?? ""); setRemarking(n.key); }}>
-                                <PenLine size={14} className="text-muted" /> {n.remark ? "Edit remark" : "Add a remark"}
+                            {acts && (
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); done(n); }}>
+                                <Check size={14} className="text-muted" /> {n.doneLabel ?? "Done"}
+                              </button>
+                            )}
+                            {acts && canForward && !n.task && (
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); startTask(n); }}>
+                                <Plus size={14} className="text-muted" /> Make a task
+                              </button>
+                            )}
+                            {acts && (
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setTasking(null); setForwarding(null); setLater(n.key); }}>
+                                <Clock size={14} className="text-muted" /> Later
                               </button>
                             )}
                             {canForward && (
-                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setRemarking(null); setPicked([]); setForwarding(n.key); }}>
-                                <Forward size={14} className="text-muted" /> Forward
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setTasking(null); setLater(null); setPicked([]); setDraft(""); setForwarding(n.key); }}>
+                                <Forward size={14} className="text-muted" /> Forward with a remark
                               </button>
                             )}
-                            <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); clear(n); }}>
-                              <X size={14} className="text-muted" /> Clear
-                            </button>
+                            {/* Sales' home, without Done, Task and Later: clearing stays */}
+                            {!acts && (
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); clear(n); }}>
+                                <Check size={14} className="text-muted" /> Done
+                              </button>
+                            )}
                           </>
                         )}
                       </MoreMenu>
                     </div>
                   </div>
-                  {/* a remark of their own, written under it */}
-                  <Fold open={remarking === n.key}>
-                    <div className="mt-1.5 flex items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 py-2.5">
-                      {remarking === n.key && (
+                  {/* made into a task: who has it, and when it's due (red once late) */}
+                  {acts && (n.task || made === n.key) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-1">
+                      {n.task && (
+                        <span className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs ${n.task.late ? "bg-rose-400/15 text-rose-300" : "bg-white/[0.05] text-foreground/80"}`}>
+                          <ListChecks size={12} />
+                          Task: {n.task.who}
+                          {n.task.due && ` · due ${n.task.due === today ? "today" : shortDay(n.task.due)}`}
+                          {n.task.late && " · late"}
+                        </span>
+                      )}
+                      {made === n.key && <span className="fade-in text-xs text-emerald-300">Task made</span>}
+                    </div>
+                  )}
+                  {/* Later: when it should come back */}
+                  <Fold open={later === n.key}>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-2.5">
+                      <span className="px-1 text-xs text-muted">Back on</span>
+                      {LATER.map((l) => (
+                        <button key={l.label} type="button" onClick={() => putOff(n, l.day)} className={CHIP} title={`${WEEKDAY[weekday(l.day)]} ${shortDay(l.day)}`}>
+                          {l.label}
+                        </button>
+                      ))}
+                      {later === n.key && <DatePicker value="" onChange={(d) => d && putOff(n, d)} placeholder="Pick a day" />}
+                      <button type="button" onClick={() => setLater(null)} aria-label="Cancel" className="ml-auto px-1 text-muted hover:text-foreground">
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </Fold>
+                  {/* a task made from it: its name, who has it, when it's due */}
+                  <Fold open={tasking === n.key}>
+                    {tasking === n.key && (
+                      <div className="mt-1.5 flex flex-col gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-3">
+                        <input
+                          autoFocus
+                          value={task.title}
+                          disabled={busy}
+                          onChange={(e) => setTask((t) => ({ ...t, title: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") makeTask(n);
+                            else if (e.key === "Escape") setTasking(null);
+                          }}
+                          placeholder="What needs doing"
+                          className="w-full rounded-xl bg-white/[0.04] px-3 py-2 text-sm ring-1 ring-white/[0.08] outline-none! placeholder:text-muted/60 focus:ring-white/[0.18]"
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="w-9 text-xs text-muted">For</span>
+                          {[{ id: meId, name: "Me" }, ...others].map((p) => (
+                            <button key={p.id} type="button" aria-pressed={task.who === p.id} onClick={() => setTask((t) => ({ ...t, who: p.id }))} className="chip flex items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 text-xs">
+                              <Avatar name={p.id === meId ? "Me" : p.name} size={18} presence={false} />
+                              {p.id === meId ? "Me" : p.name.split(" ")[0]}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="w-9 text-xs text-muted">Due</span>
+                          {[
+                            { label: "Today", day: today },
+                            { label: "Tomorrow", day: addDays(today, 1) },
+                          ].map((d) => (
+                            <button key={d.label} type="button" aria-pressed={task.due === d.day} onClick={() => setTask((t) => ({ ...t, due: d.day }))} className={CHIP}>
+                              {d.label}
+                            </button>
+                          ))}
+                          <DatePicker value={task.due} onChange={(d) => setTask((t) => ({ ...t, due: d }))} placeholder="Pick a day" />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <button type="button" onClick={() => setTasking(null)} className="btn btn-sm btn-ghost">
+                            Cancel
+                          </button>
+                          <button type="button" onClick={() => makeTask(n)} disabled={busy || !task.title.trim()} className="btn btn-sm btn-glow disabled:opacity-50">
+                            <Plus size={13} /> {busy ? "Making…" : task.who === meId ? "Add to my tasks" : `Give to ${others.find((p) => p.id === task.who)?.name.split(" ")[0] ?? "them"}`}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </Fold>
+                  {/* passed on to whoever's picked */}
+                  <Fold open={forwarding === n.key}>
+                    <div className="mt-1.5 flex flex-col gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-3">
+                      {/* what they should do with it: sent with it */}
+                      {forwarding === n.key && (
                         <input
                           autoFocus
                           value={draft}
                           disabled={busy}
                           onChange={(e) => setDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") saveRemark(n);
-                            else if (e.key === "Escape") setRemarking(null);
-                          }}
-                          placeholder="Your remark, then Enter"
-                          className="min-w-0 flex-1 bg-transparent text-sm outline-none! placeholder:text-muted/60"
+                          onKeyDown={(e) => e.key === "Escape" && setForwarding(null)}
+                          placeholder="Your remark: what they should do with it"
+                          className="w-full rounded-xl bg-white/[0.04] px-3 py-2 text-sm ring-1 ring-white/[0.08] outline-none! placeholder:text-muted/60 focus:ring-white/[0.18]"
                         />
                       )}
-                      <button type="button" onClick={() => setRemarking(null)} aria-label="Cancel" className="text-muted hover:text-foreground">
-                        <X size={14} />
-                      </button>
-                    </div>
-                  </Fold>
-                  {/* passed on to whoever's picked */}
-                  <Fold open={forwarding === n.key}>
-                    <div className="mt-1.5 flex flex-col gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-3">
                       <div className="flex flex-wrap gap-1.5">
                         {people.map((p) => {
                           const on = picked.includes(p.id);

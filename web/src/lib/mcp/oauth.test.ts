@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { challengeOf, checkAuthorize, clientTag, redirectAllowed, seal, unseal, type Client } from "./oauth.ts";
+import { challengeOf, checkAuthorize, clientTag, mcpPathFor, mcpPathOf, redirectAllowed, seal, unseal, type Client } from "./oauth.ts";
 
 test("a sealed value opens only as its own kind, untouched, before it expires", () => {
   const v = seal("code", { u: "me" }, 60);
@@ -41,4 +41,14 @@ test("the sign-in page takes only a registered client, its address and a S256 ch
   assert.ok("error" in checkAuthorize({ ...ok, client_id: client_id + "x" }));
   assert.equal(clientTag(client_id), clientTag(client_id));
   assert.notEqual(clientTag(client_id), clientTag(client_id + "x"));
+});
+
+test("everyone has an address of their own, which Claude gets back exactly", () => {
+  assert.equal(mcpPathFor("sam@example.com"), "/api/mcp/u/sam");
+  assert.equal(mcpPathFor("Alex.Lee+work@example.com"), "/api/mcp/u/alex-lee-work");
+  for (const path of ["/api/mcp", mcpPathFor("sam@example.com"), mcpPathFor("Alex.Lee+work@example.com")]) {
+    assert.equal(mcpPathOf(path), path);
+    assert.equal(mcpPathOf(`/.well-known/oauth-protected-resource${path}`), path);
+  }
+  for (const path of ["/.well-known/oauth-protected-resource", "/api/mcp/u/", "/api/mcp/u/sam/more", "/api/mcp/u/<b>", "/elsewhere"]) assert.equal(mcpPathOf(path), "/api/mcp");
 });

@@ -4,20 +4,22 @@ import { prisma } from "@/lib/prisma";
 import { getViewer } from "@/lib/viewer";
 import { getRealUserId } from "@/lib/auth";
 import { getAllUsers, assignOptionsFor } from "@/lib/users";
-import { assigneeWhere, DEPT, effectiveRole, isFounder, isLead, isMember, seesClients } from "@/lib/scope";
+import { assigneeWhere, DEPT, effectiveRole, isFounder, isLead, isMember, seesClients, seesTeamWork } from "@/lib/scope";
 import { inHand } from "@/lib/history";
 import { LIVE_TASK } from "@/lib/workflow";
 import { STAGE, stageLabel, stageMeaning } from "@/lib/stages";
 import { WORK_TASK_STAGE } from "@/lib/workTaskStages";
 import { addDays, dayOf, daysBetween, mondayOf, shortDay } from "@/lib/editorKpi";
 import { DRIVE_SETTINGS } from "@/lib/drive";
-import { calendarAccount, listMeetings, type Meeting } from "@/lib/googleCalendar";
+import { calendarAccount, listMeetings, listMyWeek, type Meeting } from "@/lib/googleCalendar";
 import { sweepIfDue } from "@/lib/taskTrack";
 import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
-import { money } from "../finance/data";
+import { billingReminders } from "@/lib/billingReminders";
+import { applyNoticeState, NOTICE_STATE_KEY, readNoticeState } from "@/lib/noticeState";
 import { loadWork, ROLE_KINDS_SELECT, roleKinds } from "../workData";
 import { HomeView, type HomeItem, type Notice } from "./HomeView";
 import { noticeOf, noticesPopupDue } from "./notices";
+import { homeNumbers } from "./numbers";
 
 export const dynamic = "force-dynamic";
 
@@ -27,40 +29,63 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // Level 2 their departments, Level 3 their own work. The work in motion
 // down the left; their own tasks, the week's meetings and their notices on
 // the right. ?week= moves the calendar.
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ week?: string; calendarError?: string }> }) {
   const viewer = await getViewer();
   if (!viewer) redirect("/login");
   // Sales alone: its own dashboard is their home (Abhishek, 3 Nov 2026)
   if (!seesClients(viewer)) redirect("/org/sales");
   const full = isFounder(viewer);
   const member = isMember(viewer);
-  const { week } = await searchParams;
+  const { week, calendarError } = await searchParams;
   const now = new Date();
   const today = dayOf(now);
   const monday = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(week ?? "") ? week! : today);
   // their own work and what they've been added to; a Level 2 their departments' too
   const scope = assigneeWhere(viewer);
 
-  // the week's meetings, when the calendar is connected; what went wrong, if it did
+  // the week's meetings, when a calendar is connected; what went wrong, if
+  // it did. `who` null is the company's calendar, else someone's own
+  const weekFrom = new Date(`${monday}T00:00:00+05:30`);
+  const weekTo = new Date(`${addDays(monday, 7)}T00:00:00+05:30`);
+  // what went wrong with Google, in plain words (its own name project
+  // numbers and console links)
+  const problem = (err: unknown, own: boolean) => {
+    const why = err instanceof Error ? err.message : "";
+    return /has not been used|is disabled/i.test(why)
+      ? "Google Calendar is switched off for the app's Google project. Turn on the Google Calendar API in Google Cloud, then reload."
+      : /invalid_grant|refresh/i.test(why)
+        ? own
+          ? "Your calendar connection has expired. Connect it again below."
+          : "The Google Calendar connection has expired. Connect it again from Integrations."
+        : "Google Calendar didn't answer. Try again in a minute.";
+  };
+  // the week's meetings on the company's calendar, when it's connected
   const week7 = async (): Promise<{ account: string | null; meetings: Meeting[]; error: string | null }> => {
     const account = await calendarAccount();
     if (account === null) return { account, meetings: [], error: null };
     try {
-      return { account, meetings: await listMeetings(new Date(`${monday}T00:00:00+05:30`), new Date(`${addDays(monday, 7)}T00:00:00+05:30`)), error: null };
+      return { account, meetings: await listMeetings(weekFrom, weekTo), error: null };
     } catch (err) {
-      const why = err instanceof Error ? err.message : "";
-      // Google's own wording names project numbers and console links; say what it means
-      const error = /has not been used|is disabled/i.test(why)
-        ? "Google Calendar is switched off for the app's Google project. Turn on the Google Calendar API in Google Cloud, then reload."
-        : /invalid_grant|refresh/i.test(why)
-          ? "The Google Calendar connection has expired. Connect it again from Integrations."
-          : "Google Calendar didn't answer. Try again in a minute.";
-      return { account, meetings: [], error };
+      return { account, meetings: [], error: problem(err, false) };
+    }
+  };
+  // their own beside it (Ashmit, 2 Dec 2026): every calendar they show and
+  // their Google Tasks (lib/googleCalendar listMyWeek). Only when it's really
+  // them, never while Level 1 is looking as someone.
+  const myWeek = async () => {
+    const none = { account: null as string | null, meetings: [] as Meeting[], error: null as string | null, reconnect: false, tasksOff: false };
+    if ((await getRealUserId()) !== viewer.id) return { ...none, real: false };
+    const account = await calendarAccount(viewer.id);
+    if (account === null) return { ...none, real: true };
+    try {
+      return { ...none, ...(await listMyWeek(weekFrom, weekTo, viewer.id)), account, real: true };
+    } catch (err) {
+      return { ...none, account, error: problem(err, true), real: true };
     }
   };
 
   // all of it side by side, Google included: nothing here waits on anything else
-  const [tasks, work, users, teams, kinds, calendar, googleApp, mine, extras, , productionLevel3, popupDue, realId] = await Promise.all([
+  const [tasks, work, users, teams, kinds, calendar, own, googleApp, mine, extras, , productionLevel3, popupDue, realId, numbers, stateRow] = await Promise.all([
     prisma.task.findMany({
       where: { AND: [LIVE_TASK, scope] },
       include: { assignedTo: { select: PUBLIC_USER_SELECT }, tags: true, project: { include: { client: { select: PUBLIC_CLIENT_SELECT } } }, team: { select: { name: true } }, shares: { where: { userId: viewer.id }, select: { id: true } } },
@@ -75,6 +100,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       select: ROLE_KINDS_SELECT,
     }),
     week7(),
+    myWeek(),
     prisma.appSetting.findUnique({ where: { key: DRIVE_SETTINGS.clientId } }),
     // notices for this person
     prisma.notice.findMany({ where: { OR: [{ forId: viewer.id }, ...(full ? [{ forId: null }] : [])] }, orderBy: { createdAt: "desc" }, take: 40 }),
@@ -87,6 +113,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     // the day's first look: the notices in a window (home/notices)
     noticesPopupDue(viewer.id, today),
     getRealUserId(),
+    // the numbers across the top (home/numbers)
+    homeNumbers(viewer, today),
+    // what they've decided about their notices (lib/noticeState)
+    prisma.appSetting.findUnique({ where: { key: NOTICE_STATE_KEY(viewer.id) } }),
   ]);
 
   // the notices are on screen now: seen, but marked new this once (the
@@ -159,10 +189,38 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     })),
   ].filter((i) => !admins.has(i.person?.id ?? ""));
 
-  const notices: Notice[] = [
+  // Late tasks, as Work in progress counts its Overdue (home/numbers)
+  const late = items.filter((i) => i.due && i.due < today).length;
+  const shownNumbers = numbers.groups.map((g) => ({ ...g, items: g.items.map((n) => (n.key === "late" ? { ...n, value: late, alarm: late > 0 } : n)) }));
+
+  // what they've decided about each (lib/noticeState): done and Later off,
+  // a task's line under it, the pressing ones first
+  const all: Notice[] = [
     ...extras,
     ...mine.map((n) => noticeOf(n, fresh.has(n.id))),
   ];
+  const decided = readNoticeState(stateRow?.value);
+  const taskIds = Object.values(decided).flatMap((d) => (d.task ? [d.task] : []));
+  const linked = taskIds.length
+    ? await prisma.workTask.findMany({ where: { id: { in: taskIds } }, select: { id: true, status: true, dueDate: true, assignedTo: { select: { id: true, name: true } } } })
+    : [];
+  const { shown: notices, back } = applyNoticeState(
+    all,
+    decided,
+    new Map(linked.map((t) => [t.id, { done: t.status === "done", due: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null, who: t.assignedTo.id === viewer.id ? "You" : t.assignedTo.name.split(" ")[0] }])),
+    today,
+  );
+  // a Later that's come: back now, so off the list of decisions
+  if (back.length && realId === viewer.id) {
+    after(async () => {
+      const key = NOTICE_STATE_KEY(viewer.id);
+      const row = await prisma.appSetting.findUnique({ where: { key } });
+      const next = readNoticeState(row?.value);
+      // only the Later goes: a remark or task on it stays
+      for (const k of back) if (next[k]) delete next[k].later;
+      await prisma.appSetting.update({ where: { key }, data: { value: JSON.stringify(next) } }).catch(() => {});
+    });
+  }
 
   // IST, where everyone is
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(now));
@@ -181,12 +239,25 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       canNote={full}
       // Level 1 and 2 remark on and forward their notices
       canForward={full || isLead(viewer)}
+      numbers={shownNumbers}
+      clients={numbers.clients}
+      newClients={numbers.newClients}
+      // a person's name in Work in progress opens their Team work
+      teamWork={seesTeamWork(viewer)}
       items={items}
       notices={notices}
       // not while Level 1 is looking as someone else
       popup={popupDue && realId === viewer.id}
-      meetings={calendar.meetings}
-      calendar={{ connected: calendar.account !== null, error: calendar.error, clientId: googleApp?.value ?? "" }}
+      // the company's meetings and their own, each once (an invite shows on both)
+      meetings={[...calendar.meetings, ...own.meetings.filter((m) => !calendar.meetings.some((c) => c.id === m.id))].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))}
+      calendar={{
+        connected: calendar.account !== null,
+        error: calendar.error,
+        clientId: googleApp?.value ?? "",
+        mine: { can: own.real && !!googleApp?.value, account: own.account, error: own.error, reconnect: own.reconnect, tasksOff: own.tasksOff },
+        // back from Google without a connection (api/google/callback)
+        connectError: calendarError ? calendarError.slice(0, 200) : null,
+      }}
       people={users.filter((u) => u.employment === "active").map((u) => ({ id: u.id, name: u.name }))}
       composer={{
         projects: work.projects,
@@ -199,13 +270,25 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 }
 
 // What the app knows needs Level 1: invoices, clients due a bill,
-// contracts waiting, client messages
+// contracts waiting, client messages. Names only, never amounts: Home is
+// seen beyond Level 1's eyes (Ashmit, 2 Dec 2026)
 async function levelOneNotices(today: string, viewerId: string): Promise<Notice[]> {
   const [invoices, billing, contracts, messages, hiddenRow] = await Promise.all([
-    prisma.invoice.findMany({ where: { status: { in: ["ready", "sent", "overdue"] } }, select: { id: true, number: true, amount: true, currency: true, status: true, dueDate: true, client: { select: { name: true } } } }),
+    prisma.invoice.findMany({ where: { status: { in: ["ready", "sent", "overdue"] } }, select: { id: true, number: true, status: true, dueDate: true, clientId: true, client: { select: { name: true } } } }),
     prisma.client.findMany({
       where: { status: "current", billingCadence: { not: null } },
-      select: { id: true, name: true, slug: true, billingCadence: true, billingDayOfMonth: true, billingMilestoneCount: true, lastInvoicedAt: true, invoices: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        billingCadence: true,
+        billingDayOfMonth: true,
+        billingMilestoneCount: true,
+        billingSizes: true,
+        invoiceNames: true,
+        invoices: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
+        projects: { select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true, invoiceStatus: true } },
+      },
     }),
     prisma.contract.count({ where: { status: "draft" } }),
     prisma.clientFeedback.count({ where: { readAt: null } }),
@@ -213,10 +296,10 @@ async function levelOneNotices(today: string, viewerId: string): Promise<Notice[
     prisma.appSetting.findUnique({ where: { key: `home.hiddenNotices:${viewerId}` } }),
   ]);
   const hidden = new Set<string>(hiddenRow ? JSON.parse(hiddenRow.value) : []);
-  const milestone = await Promise.all(
-    billing
-      .filter((c) => c.billingCadence === "milestone" && c.billingMilestoneCount)
-      .map(async (c) => ({ c, delivered: await prisma.task.count({ where: { status: "delivered_and_uploaded", project: { clientId: c.id }, updatedAt: { gt: c.lastInvoicedAt ?? new Date(0) } } }) }))
+  // a batch when its last video is done, a month around its day (lib/billingReminders)
+  const bills = billingReminders(
+    billing.map(({ invoices: last, ...c }) => ({ ...c, lastInvoiceAt: last[0]?.createdAt ?? null })),
+    today
   );
   const all: Notice[] = [
     ...invoices
@@ -224,21 +307,19 @@ async function levelOneNotices(today: string, viewerId: string): Promise<Notice[
       .map((i) => {
         const due = i.dueDate ? dayOf(i.dueDate) : null;
         const late = due ? daysBetween(due, today) : 0;
-        const what = `${i.number ? `Invoice ${i.number}` : "An invoice"} for ${i.client.name}, ${money(Number(i.amount), i.currency)}`;
+        const what = `${i.number ? `Invoice ${i.number}` : "An invoice"} for ${i.client.name}`;
         return {
           key: `i${i.id}`,
           kind: "invoice" as const,
           tone: late > 0 ? ("rose" as const) : ("amber" as const),
-          text: i.status === "ready" ? `${what}, is ready to send` : late > 0 ? `${what}, is ${plural(late, "day")} overdue` : `${what}, is due ${due === today ? "today" : `on ${shortDay(due!)}`}`,
+          text: i.status === "ready" ? `${what} is ready to send` : late > 0 ? `${what} is ${plural(late, "day")} overdue` : `${what} is due ${due === today ? "today" : `on ${shortDay(due!)}`}`,
           href: "/finance",
+          clientId: i.clientId,
+          taskTitle: `${i.status === "ready" ? "Send" : late > 0 ? "Chase" : "Follow up on"} ${what.charAt(0).toLowerCase()}${what.slice(1)}`,
         };
       }),
-    ...milestone
-      .filter(({ c, delivered }) => delivered >= (c.billingMilestoneCount ?? Infinity))
-      .map(({ c, delivered }) => ({ key: `m${c.id}`, kind: "invoice" as const, tone: "amber" as const, text: `${c.name} is ready to bill: ${plural(delivered, "deliverable")} since the last invoice`, href: `/clients/${c.slug}?tab=billing` })),
-    ...billing
-      .filter((c) => c.billingCadence === "monthly_date" && c.billingDayOfMonth && Number(today.slice(8, 10)) >= Math.min(c.billingDayOfMonth, 28) && (c.invoices[0] ? dayOf(c.invoices[0].createdAt).slice(0, 7) < today.slice(0, 7) : true))
-      .map((c) => ({ key: `b${c.id}`, kind: "invoice" as const, tone: "amber" as const, text: `${c.name} is due this month's invoice`, href: `/clients/${c.slug}?tab=billing` })),
+    // done here marks the batch or month invoiced (home/actions noticeDone)
+    ...bills.map(({ task, ...b }) => ({ ...b, taskTitle: task, doneLabel: "Mark invoiced", kind: "invoice" as const, tone: "amber" as const })),
     ...(contracts ? [{ key: "contracts", kind: "contract" as const, tone: "accent" as const, text: `${plural(contracts, "contract")} waiting for terms`, href: "/contracts" }] : []),
     ...(messages ? [{ key: "messages", kind: "message" as const, tone: "accent" as const, text: `${plural(messages, "new message")} from clients`, href: "/clients" }] : []),
   ];

@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { mac } from "../sessionToken.ts";
+import { slugify } from "../slug.ts";
 
 // Signing in a Claude to the Sales dashboard (MCP) the way claude.ai and
 // Claude Code expect: OAuth 2.1 with PKCE and dynamic client registration.
@@ -10,6 +11,13 @@ import { mac } from "../sessionToken.ts";
 // asked and it lasts 5 minutes. Keep codes in a table if that's ever not enough.
 
 export const MCP_PATH = "/api/mcp";
+// Each person's own address for it. Claude takes an address only once per
+// Claude account, so people sharing an account each add theirs and sign in
+// as themselves (Abhishek, 2 Dec 2026). All the same place: who someone is
+// comes from their sign-in, never from the address.
+export const mcpPathFor = (email: string) => `${MCP_PATH}/u/${slugify(email.split("@")[0])}`;
+// Claude needs the address it was given back exactly (RFC 9728 resource)
+export const mcpPathOf = (pathname: string) => pathname.match(/\/api\/mcp(\/u\/[a-z0-9-]+)?$/)?.[0] ?? MCP_PATH;
 export const CODE_SECONDS = 300;
 
 const b64 = (s: string) => Buffer.from(s).toString("base64url");

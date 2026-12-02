@@ -7,8 +7,11 @@ import { getRealUserId } from "@/lib/auth";
 import { dayOf } from "@/lib/editorKpi";
 import { POPUP_KEY } from "./notices";
 import { isFounder, isLead } from "@/lib/scope";
-import { createMeeting, MEETINGS_TAG } from "@/lib/googleCalendar";
+import { createMeeting, forgetCalendarToken, MEETINGS_TAG, myCalendarKeys } from "@/lib/googleCalendar";
 import { withUndo } from "@/lib/undo";
+import { clientBatches } from "@/lib/invoiceBatches";
+import { NOTICE_STATE_KEY, readNoticeState, withDecision, type NoticeDecision } from "@/lib/noticeState";
+import { createWorkTask } from "../my-tasks/actions";
 
 // A town hall or group meeting, made from Home: into easeus.media@gmail.com's
 // calendar with a Meet link, and an invite to each person picked. Only a
@@ -105,7 +108,9 @@ export async function setNoticeRemark(id: string, text: string): Promise<{ error
 // who forwarded it and with the forwarder's remark, if they wrote one. A
 // notice the app works out (contracts waiting, an invoice due) goes as its
 // words.
-export async function forwardNotice(from: { id?: string; text?: string }, userIds: string[]): Promise<{ error?: string }> {
+// remark: what they write as they forward it (Ashmit, 2 Dec 2026), else
+// the remark already on it
+export async function forwardNotice(from: { id?: string; text?: string }, userIds: string[], remark?: string): Promise<{ error?: string }> {
   const me = await getViewer();
   if (!me || !upper(me)) return { error: "Only Level 1 and Level 2 can forward a notice." };
   const to = await prisma.user.findMany({ where: { id: { in: userIds, not: me.id }, employment: { not: "former" } }, select: { id: true } });
@@ -126,11 +131,113 @@ export async function forwardNotice(from: { id?: string; text?: string }, userId
           taskId: original?.taskId ?? null,
           workTaskId: original?.workTaskId ?? null,
           forwardedBy: me.name,
-          forwardRemark: original?.remark ?? null,
+          forwardRemark: remark?.trim().slice(0, 1000) || original?.remark || null,
         })),
       }),
     { label: "Forwarded a notice" },
   );
+  revalidatePath("/home");
+  return {};
+}
+
+// ---------- what's decided about a notice (lib/noticeState) ----------
+// Every notice ends as Done, a task, Later, or dismissed (Ashmit, 2 Dec 2026).
+
+async function decide(userId: string, key: string, d: Omit<NoticeDecision, "at">) {
+  const at = NOTICE_STATE_KEY(userId);
+  const row = await prisma.appSetting.findUnique({ where: { key: at } });
+  const value = JSON.stringify(withDecision(readNoticeState(row?.value), key, d, dayOf(new Date())));
+  await prisma.appSetting.upsert({ where: { key: at }, create: { key: at, value }, update: { value } });
+}
+
+const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+// Later: hidden until that day, then back as new
+export async function noticeLater(key: string, day: string): Promise<{ error?: string }> {
+  const me = await getViewer();
+  if (!me) return { error: "Your session has ended. Please sign in again." };
+  if (!isDay(day) || day <= dayOf(new Date())) return { error: "Pick a day after today." };
+  await decide(me.id, key, { later: day });
+  revalidatePath("/home");
+  return {};
+}
+
+// A bill reminder's key (lib/billingReminders): its client, and the batch
+// ("batch-9") or month ("2026-12") it's for
+const BILL = /^[mb]([0-9a-f-]{36}):(batch-\d+|\d{4}-\d{2})$/;
+
+// Done: handled. A bill reminder is marked invoiced on its projects (sent,
+// not paid yet), so the client's page and Finance say so too; a saved
+// notice goes; one the app works out stays off for good
+export async function noticeDone(n: { key: string; id?: string }): Promise<{ error?: string }> {
+  const me = await getViewer();
+  if (!me) return { error: "Your session has ended. Please sign in again." };
+  if (n.id) return clearNotice(n.id);
+  const bill = BILL.exec(n.key);
+  if (bill && isFounder(me)) {
+    const client = await prisma.client.findUnique({
+      where: { id: bill[1] },
+      select: { billingCadence: true, billingDayOfMonth: true, billingMilestoneCount: true, billingSizes: true, projects: { select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true, invoiceStatus: true } } },
+    });
+    if (client) {
+      const rule = { cadence: client.billingCadence, dayOfMonth: client.billingDayOfMonth, every: client.billingMilestoneCount, sizes: client.billingSizes };
+      const batch = clientBatches(client.projects, rule, dayOf(new Date())).find((b) => b.key === bill[2]);
+      const unmarked = client.projects.filter((p) => batch?.ids.includes(p.id) && !p.invoiceStatus).map((p) => p.id);
+      if (unmarked.length)
+        await withUndo(
+          unmarked.map((id) => ({ table: "Project", id })),
+          () => prisma.project.updateMany({ where: { id: { in: unmarked } }, data: { invoiceStatus: "unpaid" } }),
+          { label: "Marked a batch invoiced" },
+        );
+    }
+  }
+  await decide(me.id, n.key, { done: true });
+  revalidatePath("/home");
+  return {};
+}
+
+// A task made from a notice: for them or (Level 1 and 2) someone they can
+// give work to, with the client it's about. The person given it hears about
+// it in their Notices; the notice shows who has it until it's done.
+export async function noticeToTask(
+  n: { key: string; clientId?: string },
+  input: { title: string; assignedToId: string; due: string },
+): Promise<{ error?: string }> {
+  const me = await getViewer();
+  if (!me) return { error: "Your session has ended. Please sign in again." };
+  const title = input.title.trim();
+  if (!title) return { error: "Give the task a name." };
+  if (input.due && !isDay(input.due)) return { error: "Pick a due date." };
+  const someoneElse = input.assignedToId && input.assignedToId !== me.id;
+  if (someoneElse && !upper(me)) return { error: "Only Level 1 and Level 2 can give a task to someone." };
+  const made = await createWorkTask({
+    title: title.slice(0, 300),
+    notes: "",
+    dueDate: input.due,
+    assignedToId: input.assignedToId || me.id,
+    clientId: n.clientId,
+    projectId: "",
+    links: [],
+    attachments: [],
+  });
+  if (made.error || !made.id) return { error: made.error ?? "The task wasn't made. Try again." };
+  const task = await prisma.workTask.findUnique({ where: { id: made.id }, select: { assignedToId: true } });
+  if (task && task.assignedToId !== me.id)
+    await prisma.notice.create({ data: { forId: task.assignedToId, kind: "shared", body: `${me.name} gave you a task: ${title.slice(0, 300)}`, workTaskId: made.id } });
+  await decide(me.id, n.key, { task: made.id });
+  revalidatePath("/home");
+  return {};
+}
+
+// Someone's own calendar off their Home: whoever is really signed in, never
+// the person Level 1 is looking as (lib/googleCalendar)
+export async function disconnectMyCalendar(): Promise<{ error?: string }> {
+  const id = await getRealUserId();
+  if (!id) return { error: "Please sign in again." };
+  const keys = myCalendarKeys(id);
+  await prisma.appSetting.deleteMany({ where: { key: { in: [keys.refreshToken, keys.account] } } });
+  forgetCalendarToken(id);
+  updateTag(MEETINGS_TAG);
   revalidatePath("/home");
   return {};
 }

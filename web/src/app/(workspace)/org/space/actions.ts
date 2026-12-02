@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getViewer } from "@/lib/viewer";
+import { getViewer, viaClaude } from "@/lib/viewer";
 import { withUndo } from "@/lib/undo";
 import { moveToReplied, undoReplied } from "@/lib/leadMoves";
 import { withTabTag } from "@/lib/leadTags";
@@ -84,7 +84,7 @@ async function whoFor(teamId: string, build = false): Promise<Who | { error: str
   const viewer = await getViewer();
   if (!viewer) return { error: SESSION_ENDED };
   if (!worksDepartment(viewer, teamId)) return { error: NO_ACCESS };
-  const canBuild = buildsDepartment(viewer, teamId);
+  const canBuild = buildsDepartment(viewer, teamId) || viaClaude();
   if (build && !canBuild) return { error: BUILDERS_ONLY };
   return { id: viewer.id, name: viewer.name, role: viewer.role, email: viewer.email, canBuild, founder: isFounder(viewer) };
 }
@@ -921,9 +921,9 @@ export async function assignLead(id: string, userId: string | null): Promise<Don
   const who = await whoForLead(lead);
   if ("error" in who) return who;
   if ((userId ?? null) === lead.assignedToId) return {};
-  // in Sales each lead is its person's own (lib/scope): Level 1 hands them out, and one always has someone
+  // in Sales each lead is its person's own (lib/scope): Level 1 hands them out, or its person through their Claude, and one always has someone
   if (lead.board.team.slug === DEPT.sales) {
-    if (!who.founder) return { error: "Only Level 1 can give this lead to someone else." };
+    if (!who.founder && !viaClaude()) return { error: "Only Level 1 can give this lead to someone else." };
     if (!userId) return { error: "This lead needs someone. Pick who it goes to." };
   }
   try {
