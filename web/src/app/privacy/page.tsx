@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Clock, Cookie, Database, HardDrive, Info, Mail, MessageCircle, UsersRound } from "lucide-react";
+import { CalendarDays, Clock, Cookie, Database, HardDrive, Info, Mail, MessageCircle, UsersRound } from "lucide-react";
 import { LegalPage, PublicShell, type Section } from "../PublicShell";
 
 export const metadata: Metadata = { title: "Privacy · Easeus Media" };
@@ -68,6 +68,35 @@ const SECTIONS: Section[] = [
         in that inbox. We don&apos;t use Google data for advertising, we don&apos;t sell it, and we don&apos;t transfer it
         to anyone except as described here.
       </p>
+    ),
+  },
+  {
+    id: "google-calendar",
+    title: "Google Calendar and Google Tasks",
+    Icon: CalendarDays,
+    tint: "96, 165, 250",
+    body: (
+      <>
+        <p>
+          Each member of our team can connect their own Google account from their Home page, using the{" "}
+          <code className="text-xs">calendar.readonly</code>, <code className="text-xs">tasks.readonly</code> and{" "}
+          <code className="text-xs">userinfo.email</code> permissions. The app reads the events in the calendars they
+          show in Google Calendar and their Google Tasks due that week, only to show them on their own Home page, and
+          their email address to show which account is connected. No one else sees them. The app never changes or
+          deletes anything in their calendar or tasks, and keeps no copy beyond a cache of up to one minute that makes
+          the page load faster. They can disconnect from their Home page at any time, which ends its access at once.
+        </p>
+        <p>
+          The app is also connected to the Easeus Media calendar (easeus.media@gmail.com), using the{" "}
+          <code className="text-xs">calendar.events</code> permission, to show the team&apos;s meetings and to add a
+          meeting made in the app with a Google Meet link and invitations.
+        </p>
+        <p>
+          Easeus HQ&apos;s use and transfer of information received from Google APIs adheres to the{" "}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+          including the Limited Use requirements.
+        </p>
+      </>
     ),
   },
   {
@@ -162,7 +191,7 @@ export default function PrivacyPage() {
     <PublicShell current="privacy">
       <LegalPage
         title="Privacy"
-        updated="28 September 2026"
+        updated="3 December 2026"
         intro="What Easeus HQ holds, why it holds it, and who can see it, written plainly."
         sections={SECTIONS}
       />

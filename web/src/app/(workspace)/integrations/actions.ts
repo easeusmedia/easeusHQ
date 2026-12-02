@@ -12,7 +12,7 @@ import { APIFY_SETTINGS } from "@/lib/apify";
 import { CLAUDE_SETTINGS, checkClaudeKey } from "@/lib/claude";
 import { AI_ADMIN_KEY, AI_BUDGET, readCostReport } from "@/lib/ai";
 import { GMAIL_SETTINGS, SALES_GMAIL_SETTINGS } from "@/lib/gmail";
-import { CALENDAR_SETTINGS } from "@/lib/googleCalendar";
+import { CALENDAR_SETTINGS, MY_CALENDAR_APP } from "@/lib/googleCalendar";
 import { mcpPathFor, originOf } from "@/lib/mcp/oauth";
 import { connectsClaude } from "@/lib/scope";
 
@@ -32,6 +32,15 @@ export async function saveGoogleApp(clientId: string, clientSecret: string): Pro
     [DRIVE_SETTINGS.clientId]: clientId.trim(),
     [DRIVE_SETTINGS.clientSecret]: clientSecret.trim(),
   });
+  revalidatePath("/integrations");
+  return {};
+}
+
+// The Google app everyone's own calendar connects with (lib/googleCalendar MY_CALENDAR_APP)
+export async function saveCalendarApp(clientId: string, clientSecret: string): Promise<{ error?: string }> {
+  if (!(await requireAdmin())) return { error: "Only an admin can change this." };
+  if (!clientId.trim() || !clientSecret.trim()) return { error: "Both the client ID and secret are needed." };
+  await saveDriveSettings({ [MY_CALENDAR_APP.clientId]: clientId.trim(), [MY_CALENDAR_APP.clientSecret]: clientSecret.trim() });
   revalidatePath("/integrations");
   return {};
 }

@@ -11,7 +11,7 @@ import { STAGE, stageLabel, stageMeaning } from "@/lib/stages";
 import { WORK_TASK_STAGE } from "@/lib/workTaskStages";
 import { addDays, dayOf, daysBetween, mondayOf, shortDay } from "@/lib/editorKpi";
 import { DRIVE_SETTINGS } from "@/lib/drive";
-import { calendarAccount, listMeetings, listMyWeek, type Meeting } from "@/lib/googleCalendar";
+import { calendarAccount, listMeetings, listMyWeek, type Meeting, myCalendarApp } from "@/lib/googleCalendar";
 import { sweepIfDue } from "@/lib/taskTrack";
 import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { billingReminders } from "@/lib/billingReminders";
@@ -85,7 +85,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   };
 
   // all of it side by side, Google included: nothing here waits on anything else
-  const [tasks, work, users, teams, kinds, calendar, own, googleApp, mine, extras, , productionLevel3, popupDue, realId, numbers, stateRow] = await Promise.all([
+  const [tasks, work, users, teams, kinds, calendar, own, googleApp, mineApp, mine, extras, , productionLevel3, popupDue, realId, numbers, stateRow] = await Promise.all([
     prisma.task.findMany({
       where: { AND: [LIVE_TASK, scope] },
       include: { assignedTo: { select: PUBLIC_USER_SELECT }, tags: true, project: { include: { client: { select: PUBLIC_CLIENT_SELECT } } }, team: { select: { name: true } }, shares: { where: { userId: viewer.id }, select: { id: true } } },
@@ -102,6 +102,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     week7(),
     myWeek(),
     prisma.appSetting.findUnique({ where: { key: DRIVE_SETTINGS.clientId } }),
+    myCalendarApp(),
     // notices for this person
     prisma.notice.findMany({ where: { OR: [{ forId: viewer.id }, ...(full ? [{ forId: null }] : [])] }, orderBy: { createdAt: "desc" }, take: 40 }),
     full ? levelOneNotices(today, viewer.id) : [],
@@ -254,7 +255,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         connected: calendar.account !== null,
         error: calendar.error,
         clientId: googleApp?.value ?? "",
-        mine: { can: own.real && !!googleApp?.value, account: own.account, error: own.error, reconnect: own.reconnect, tasksOff: own.tasksOff },
+        mine: { can: own.real && !!mineApp, clientId: mineApp?.clientId ?? "", account: own.account, error: own.error, reconnect: own.reconnect, tasksOff: own.tasksOff },
         // back from Google without a connection (api/google/callback)
         connectError: calendarError ? calendarError.slice(0, 200) : null,
       }}

@@ -447,7 +447,7 @@ export function HomeView({
     // their own Google Calendar beside the company's: whether they can connect
     // it here (it's really them), the account, what went wrong; why the last
     // try to connect it failed (Google's word, from the address)
-    mine?: { can: boolean; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
+    mine?: { can: boolean; clientId: string; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
     connectError?: string | null;
   };
   people: { id: string; name: string }[];
@@ -951,7 +951,7 @@ function CalendarSection({
     // their own Google Calendar beside the company's: whether they can connect
     // it here (it's really them), the account, what went wrong; why the last
     // try to connect it failed (Google's word, from the address)
-    mine?: { can: boolean; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
+    mine?: { can: boolean; clientId: string; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
     connectError?: string | null;
   };
   collapsed: boolean;
@@ -964,7 +964,7 @@ function CalendarSection({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   // to Google's own page, in this window, and back to Home (api/google/callback)
-  const connectMine = () => window.location.assign(myCalendarConsentUrl(calendar.clientId, window.location.origin));
+  const connectMine = () => window.location.assign(myCalendarConsentUrl(mine?.clientId ?? "", window.location.origin));
   async function disconnect() {
     setBusy(true);
     await disconnectMyCalendar().catch(() => {});

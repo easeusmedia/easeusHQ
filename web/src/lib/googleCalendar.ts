@@ -11,16 +11,41 @@ export const CALENDAR_SETTINGS = { refreshToken: "calendar.refreshToken", accoun
 // Anyone's own calendar beside the company's (Ashmit, 2 Dec 2026): connected
 // from the Calendar card on their Home, kept under their id, and read only
 // for their own Home. `who` null throughout is the company's.
-export const myCalendarKeys = (userId: string) => ({ refreshToken: `calendar.refreshToken:${userId}`, account: `calendar.account:${userId}` });
+// `app`: the calendar app's client id, when it was made with that (MY_CALENDAR_APP)
+export const myCalendarKeys = (userId: string) => ({ refreshToken: `calendar.refreshToken:${userId}`, account: `calendar.account:${userId}`, app: `calendar.app:${userId}` });
 const keysOf = (who: string | null) => (who ? myCalendarKeys(who) : CALENDAR_SETTINGS);
+
+// The Google app everyone's own calendar connects with (Abhishek, 3 Dec 2026):
+// its own Google project under easeus.media@gmail.com, asking only to read
+// calendars and tasks, so Google can verify it and nobody is warned. Until
+// it's saved under Integrations the Drive app does it, and each connection
+// keeps refreshing with the app it was made with.
+export const MY_CALENDAR_APP = { clientId: "calendar.app.clientId", clientSecret: "calendar.app.clientSecret" } as const;
+const APP_KEYS = [DRIVE_SETTINGS.clientId, DRIVE_SETTINGS.clientSecret, MY_CALENDAR_APP.clientId, MY_CALENDAR_APP.clientSecret];
+
+// the app a new connection of someone's own is made with; `own` when it's the calendar app
+export async function myCalendarApp(): Promise<{ clientId: string; clientSecret: string; own: boolean } | null> {
+  const rows = await prisma.appSetting.findMany({ where: { key: { in: APP_KEYS } } });
+  const all = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  if (all[MY_CALENDAR_APP.clientId] && all[MY_CALENDAR_APP.clientSecret]) return { clientId: all[MY_CALENDAR_APP.clientId], clientSecret: all[MY_CALENDAR_APP.clientSecret], own: true };
+  if (all[DRIVE_SETTINGS.clientId] && all[DRIVE_SETTINGS.clientSecret]) return { clientId: all[DRIVE_SETTINGS.clientId], clientSecret: all[DRIVE_SETTINGS.clientSecret], own: false };
+  return null;
+}
 
 async function settings(who: string | null) {
   const k = keysOf(who);
+  const app = who ? myCalendarKeys(who).app : null;
   const rows = await prisma.appSetting.findMany({
-    where: { key: { in: [k.refreshToken, k.account, DRIVE_SETTINGS.clientId, DRIVE_SETTINGS.clientSecret] } },
+    where: { key: { in: [k.refreshToken, k.account, ...APP_KEYS, ...(app ? [app] : [])] } },
   });
   const all = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  return { refresh: all[k.refreshToken], account: all[k.account], clientId: all[DRIVE_SETTINGS.clientId], clientSecret: all[DRIVE_SETTINGS.clientSecret] };
+  const own = !!app && !!all[app] && all[app] === all[MY_CALENDAR_APP.clientId];
+  return {
+    refresh: all[k.refreshToken],
+    account: all[k.account],
+    clientId: own ? all[MY_CALENDAR_APP.clientId] : all[DRIVE_SETTINGS.clientId],
+    clientSecret: own ? all[MY_CALENDAR_APP.clientSecret] : all[DRIVE_SETTINGS.clientSecret],
+  };
 }
 
 // the connected address, or null when there's no connection
