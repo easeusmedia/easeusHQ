@@ -1091,14 +1091,25 @@ function CalendarSection({
         {mine?.tasksOff && (
           <p className="rounded-2xl bg-white/[0.03] px-4 py-3 text-xs text-muted">Your Google Tasks can&apos;t show yet: Google Tasks is switched off for the app&apos;s Google project. Abhishek can turn on the Google Tasks API in Google Cloud.</p>
         )}
-        {/* their own calendar, when an admin added it (Integrations) or they connected one before */}
-        {mine?.can && mine.account !== null && (
+        {/* their own calendar: only for those allowed under Integrations, or who connected one before */}
+        {mine?.can && (
           <div className="mt-1 flex items-center gap-2 border-t border-white/[0.06] pt-3 text-xs text-muted">
-            <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
-            <span className="min-w-0 flex-1 truncate">Your calendar{mine.account ? `: ${mine.account}` : ""}</span>
-            <button type="button" onClick={disconnect} disabled={busy} className="shrink-0 transition-colors hover:text-foreground disabled:opacity-50">
-              Disconnect
-            </button>
+            {mine.account !== null ? (
+              <>
+                <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
+                <span className="min-w-0 flex-1 truncate">Your calendar{mine.account ? `: ${mine.account}` : ""}</span>
+                <button type="button" onClick={disconnect} disabled={busy} className="shrink-0 transition-colors hover:text-foreground disabled:opacity-50">
+                  Disconnect
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1">See your own meetings here too</span>
+                <button type="button" onClick={connectMine} className={ADD_BUTTON}>
+                  <CalendarDays size={14} /> Connect my calendar
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>

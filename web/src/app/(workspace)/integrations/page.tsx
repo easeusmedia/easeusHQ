@@ -15,7 +15,7 @@ import { ClaudeConnection } from "./ClaudeConnection";
 import { myClaudeConnection } from "./actions";
 import { GmailIntegration } from "./GmailIntegration";
 import { CalendarIntegration } from "./CalendarIntegration";
-import { calendarAccount, myCalendarApp, SHARED_CALENDAR_PREFIX } from "@/lib/googleCalendar";
+import { CALENDAR_ALLOWED_PREFIX, calendarAccount, myCalendarApp } from "@/lib/googleCalendar";
 import { getRealUserId } from "@/lib/auth";
 import { gmailAccount, gmailCanSend } from "@/lib/gmail";
 import { claudeKey } from "@/lib/claude";
@@ -42,15 +42,12 @@ export default async function IntegrationsPage({
   const realId = await getRealUserId();
   const myCalendar = realId === user.id ? await calendarAccount(user.id) : null;
   const calendarApp = await myCalendarApp();
-  // own calendars an admin added, and who they can be added for
-  const [sharedRows, people] = await Promise.all([
-    prisma.appSetting.findMany({ where: { key: { startsWith: SHARED_CALENDAR_PREFIX } } }),
+  // who may connect their own calendar from Home, and who could be allowed
+  const [allowedRows, people] = await Promise.all([
+    prisma.appSetting.findMany({ where: { key: { startsWith: CALENDAR_ALLOWED_PREFIX } } }),
     prisma.user.findMany({ where: { employment: { not: "former" } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
-  const ownCalendars = sharedRows.flatMap((r) => {
-    const p = people.find((x) => x.id === r.key.slice(SHARED_CALENDAR_PREFIX.length));
-    return p ? [{ id: p.id, name: p.name, email: r.value }] : [];
-  });
+  const ownCalendars = people.filter((p) => allowedRows.some((r) => r.key === `${CALENDAR_ALLOWED_PREFIX}${p.id}`));
   const [settings, fio, notion, brandAssets, taskDb, clientDb, apify, claude, aiAdmin, spend, gmail, salesGmail, calendar, gmailSends, connection] = await Promise.all([
     driveSettings(),
     // Connected only while Adobe still takes it (a stored token can be dead)
