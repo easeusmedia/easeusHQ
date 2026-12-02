@@ -15,7 +15,7 @@ import { ClaudeConnection } from "./ClaudeConnection";
 import { myClaudeConnection } from "./actions";
 import { GmailIntegration } from "./GmailIntegration";
 import { CalendarIntegration } from "./CalendarIntegration";
-import { calendarAccount, myCalendarApp } from "@/lib/googleCalendar";
+import { calendarAccount, myCalendarApp, sharedCalendar } from "@/lib/googleCalendar";
 import { getRealUserId } from "@/lib/auth";
 import { gmailAccount, gmailCanSend } from "@/lib/gmail";
 import { claudeKey } from "@/lib/claude";
@@ -40,7 +40,7 @@ export default async function IntegrationsPage({
   // else, and the Apify accounts are a call out to Apify each
   // their own calendar: only when it's really them, not Level 1 looking as someone
   const realId = await getRealUserId();
-  const myCalendar = realId === user.id ? await calendarAccount(user.id) : null;
+  const myCalendar = realId === user.id ? ((await sharedCalendar(user.id)) ?? (await calendarAccount(user.id))) : null;
   const calendarApp = await myCalendarApp();
   const [settings, fio, notion, brandAssets, taskDb, clientDb, apify, claude, aiAdmin, spend, gmail, salesGmail, calendar, gmailSends, connection] = await Promise.all([
     driveSettings(),
@@ -108,7 +108,7 @@ export default async function IntegrationsPage({
       <GmailIntegration account={gmail} canSend={gmailSends} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} />
       <GmailIntegration inbox="sales" account={salesGmail} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} />
 
-      <CalendarIntegration account={calendar} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} mine={myCalendar} mineClientId={calendarApp?.clientId ?? ""} calendarApp={!!calendarApp?.own} />
+      <CalendarIntegration account={calendar} clientId={settings[DRIVE_SETTINGS.clientId] ?? ""} mine={myCalendar} calendarApp={!!calendarApp?.own} />
 
       <AnalyticsIntegration apifyAccounts={apify.map((a) => a ?? { username: "Not accepted", left: null })} />
 
