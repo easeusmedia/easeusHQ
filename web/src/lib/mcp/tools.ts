@@ -32,6 +32,7 @@ import type { ChannelStats } from "@/lib/channelStats";
 import { channelsIn } from "@/lib/leadSheet";
 import { withTabTag } from "@/lib/leadTags";
 import { haystack, leadTerms, searchLeads } from "@/lib/leadSearch";
+import { viaClaude } from "@/lib/viewer";
 import { ToolError, type ServerInfo, type Tool } from "./protocol";
 
 // What someone's Claude can do on the Sales dashboard through its
@@ -40,8 +41,9 @@ import { ToolError, type ServerInfo, type Tool } from "./protocol";
 // actions the app uses, as the person the key belongs to, so the rules
 // (stage moves need a reason, tags come from the list) and the records hold.
 // Sales only for now (Abhishek, 17 Oct 2026). Templates and the boards
-// themselves can be changed too, by whoever may in the app; only Level 1
-// deletes, into the board's bin (Abhishek, 24 Nov 2026).
+// themselves can be changed too. Whoever has it connected can make any of
+// these changes (Abhishek, 1 Dec 2026; lib/viewer viaClaude), on the leads
+// they can see; only Level 1 deletes, into the board's bin (24 Nov 2026).
 
 type Acting = Viewer & { name: string };
 
@@ -53,9 +55,9 @@ export const INFO: ServerInfo = {
     "Two kinds of board (list_boards says which): lead databases (Leads › Podcast, Leads › Doctors...), where the leads the team finds are collected, each with its people (name, designation, their links, emails and numbers), its own links and notes; and outreach boards (Outreach › Podcast › Amplifier...), where leads are reached out to day by day. New leads found go into a lead database with add_leads; the team moves them on to outreach from there.",
     "Start with list_boards: each board's id, stages, fields with their tags, message templates (by id) and the people leads can be assigned to. Then find_leads and get_lead to read, add_leads to put prepared leads on a board (up to 50 a call; they land in the first stage, Dream list, and the team moves them on; none can start in Ready to reach out or later, only before it or in Dead, since a lead goes into Ready to reach out once every message is approved), update_lead to change one, move_lead to move one.",
     "Values go by field name (or id). Tags by name. People as { name, role, email, linkedin, instagram, facebook, youtube, x, website, phone }, or any of their links and handles in links (each filed by what it is). role is their designation (CEO, Founder, Host...). A lead's opener emails as [{ label, drafts: { <message id or name>: { subject, body } } }], the main opener first, backups after.",
-    "update_templates changes a board's message templates (the wording every lead starts from) or adds one; update_board renames the board, its stages, fields and tags, adds stages or puts them in order. update_templates is for Level 1 and Sales' and Admin & Technical's Level 2; update_board for whoever sets the boards up in the app (Level 1, Admin & Technical's Level 2).",
+    "update_templates changes a board's message templates (the wording every lead starts from) or adds one; update_board renames the board, its stages, fields and tags, adds stages or puts them in order; add_tag adds a tag. Anyone with this connection can use every tool here except delete, whatever their level.",
     "Only Level 1 can delete (delete): a lead, a message template, a stage, a tag or an empty board. It goes to the board's bin with the reason given, and can be put back from the app.",
-    "Each person's leads are their own, on every board: Level 1 sees everyone's, anyone else only theirs (counts too), and a lead they add is theirs. Only Level 1 gives one to someone else. A lead database and the outreach portal of the same name are one market (Podcast, Doctors): a lead's tag named after one of that portal's boards (Core, Amplifier) is the board it goes to, at its first stage, once the team approves it in the app. A duplicate that's someone else's is reported only as already registered to someone else.",
+    "Each person's leads are their own, on every board: Level 1 sees everyone's, anyone else only theirs (counts too). A lead they add is theirs unless assigned_to gives it to someone else, which anyone can do: with add_leads, or with update_lead for a lead they can see. Once given, only its new person and Level 1 can see or change it, so for anyone else it can't be found from here any more; that isn't an error. A lead database and the outreach portal of the same name are one market (Podcast, Doctors): a lead's tag named after one of that portal's boards (Core, Amplifier) is the board it goes to, at its first stage, once the team approves it in the app. A duplicate that's someone else's is reported only as already registered to someone else.",
     "A lead is never moved or deleted unless asked.",
   ].join("\n"),
 };
@@ -329,7 +331,8 @@ const peopleIn = (board: Board, values: Record<string, unknown>) => {
 };
 
 // a field's value as the app stores it, from what Claude sends: tags by
-// name (made on the spot by someone who sets the app up), people and links
+// name (made on the spot through their Claude; a file import makes them only
+// for someone who sets the app up), people and links
 // in their plain shapes, then the app's own check (cleanValue)
 async function storedValue(acting: Acting, board: Board, f: Field, raw: unknown, before: Contact[], added: string[]): Promise<unknown> {
   let v: unknown;
@@ -344,7 +347,7 @@ async function storedValue(acting: Acting, board: Board, f: Field, raw: unknown,
       for (const n of names) {
         let o = f.options.find((x) => x.id === n) ?? f.options.find((x) => same(x.name, n));
         if (!o) {
-          if (!setsUp(acting)) throw new ToolError(`${f.name} has no tag called ${n}. Its tags: ${f.options.map((x) => x.name).join(", ")}.`);
+          if (!setsUp(acting) && !viaClaude()) throw new ToolError(`${f.name} has no tag called ${n}. Its tags: ${f.options.map((x) => x.name).join(", ")}.`);
           const r = await addOption(f.id, n);
           if (r.error || !r.option) throw new ToolError(r.error ?? `The tag ${n} couldn't be added to ${f.name}.`);
           o = { id: r.option.id, name: r.option.name };
@@ -761,7 +764,8 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
                 .filter(([k, v]) => k && v),
             );
             const to = lead.assigned_to ? await personOf(board.teamId, lead.assigned_to) : { id: acting.id, name: acting.name };
-            if (to.id !== acting.id && !isFounder(acting)) throw new ToolError("A lead you add here is yours. Only Level 1 can give it to someone else.");
+            // a file import's leads are its person's own (importActions); their Claude can give them to anyone in Sales
+            if (to.id !== acting.id && !isFounder(acting) && !viaClaude()) throw new ToolError("A lead you add here is yours. Only Level 1 can give it to someone else.");
             const id = await prisma.$transaction(async (tx) => {
               // two adds at once with the same channel take turns, and the second is told (lib/leadDupes)
               if (channels.length) {
@@ -875,10 +879,6 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
           }
           for (const [k, v] of Object.entries(a.vars ?? {})) check(await setLeadVar(row.id, k, v), `{{${k}}}`);
           if (a.notes !== undefined) check(await setLeadNotes(row.id, a.notes), "write-up");
-          if (a.assigned_to !== undefined) {
-            const to = a.assigned_to ? await personOf(board.teamId, a.assigned_to) : null;
-            check(await assignLead(row.id, to?.id ?? null), to ? `given to ${to.name}` : "unassigned");
-          }
           if (a.openers) {
             // a co-host's own words become their copies, with the people as they are now (lib/space personOpeners)
             const now = await prisma.lead.findUniqueOrThrow({ where: { id: row.id }, select: { values: true, drafts: true } });
@@ -903,6 +903,11 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
             const r = await moveLead(row.id, to.id, Date.now(), a.reason);
             if (r.needsReason) throw new ToolError(`Moving to ${to.name} goes back or skips ahead, so it needs a reason: pass one.`);
             check(r, `moved to ${to.name}`);
+          }
+          // last: once it's someone else's, whoever gave it may no longer change it (lib/scope seesLead)
+          if (a.assigned_to !== undefined) {
+            const to = a.assigned_to ? await personOf(board.teamId, a.assigned_to) : null;
+            check(await assignLead(row.id, to?.id ?? null), to ? `given to ${to.name}` : "unassigned");
           }
         } catch (err) {
           // whatever stopped it, what had landed by then is said too
@@ -939,7 +944,7 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
 
     tool(
       "add_tag",
-      "Add a tag to a tag field (Country, To check…) so leads can use it. Only someone who sets the app up may.",
+      "Add a tag to a tag field (Country, To check…) so leads can use it.",
       z.object({
         board_id: z.string(),
         field: z.string().describe("The field's name or id"),
@@ -948,7 +953,6 @@ export function salesTools(acting: Acting, origin: string, { imported = false, c
       async (a) => {
         const board = await boardOf(acting, origin, a.board_id);
         const f = fieldOf(board, a.field);
-        if (!setsUp(acting)) throw new ToolError("Only Level 1 (and Admin & Technical's Level 2) can add tags.");
         const r = await addOption(f.id, a.name);
         if (r.error || !r.option) throw new ToolError(r.error ?? "That tag couldn't be added.");
         return { field: f.name, tag: r.option.name, id: r.option.id };

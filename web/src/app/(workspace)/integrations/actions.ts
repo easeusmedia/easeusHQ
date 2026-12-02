@@ -13,7 +13,7 @@ import { CLAUDE_SETTINGS, checkClaudeKey } from "@/lib/claude";
 import { AI_ADMIN_KEY, AI_BUDGET, readCostReport } from "@/lib/ai";
 import { GMAIL_SETTINGS, SALES_GMAIL_SETTINGS } from "@/lib/gmail";
 import { CALENDAR_SETTINGS } from "@/lib/googleCalendar";
-import { MCP_PATH, originOf } from "@/lib/mcp/oauth";
+import { mcpPathFor, originOf } from "@/lib/mcp/oauth";
 import { connectsClaude } from "@/lib/scope";
 
 // Connecting the team's Google Drive, from inside the app rather than from
@@ -268,9 +268,9 @@ export async function saveAiBudget(usd: number): Promise<{ error?: string }> {
   return {};
 }
 
-// Your Claude, connected to the app (MCP, app/api/mcp, lib/mcp): the one
-// address everyone pastes into Claude, which then signs them in (OAuth) and
-// gets a key of its own. From Integrations or Account (19 Oct 2026), always
+// Your Claude, connected to the app (MCP, app/api/mcp, lib/mcp): your own
+// address to paste into Claude, which then signs you in (OAuth) and gets a
+// key of its own. From Integrations or Account (19 Oct 2026), always
 // as the person really signed in, for those who may connect (connectsClaude).
 async function connector() {
   const me = await getRealViewer();
@@ -281,7 +281,7 @@ export async function myClaudeConnection(): Promise<{ url: string; active: { cre
   const me = await connector();
   if (!me) return null;
   const c = await prisma.connection.findFirst({ where: { userId: me.id, revokedAt: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true, lastUsedAt: true } });
-  return { url: `${originOf(await headers())}${MCP_PATH}`, active: c ? { createdAt: c.createdAt.toISOString(), lastUsedAt: c.lastUsedAt?.toISOString() ?? null } : null };
+  return { url: `${originOf(await headers())}${mcpPathFor(me.email)}`, active: c ? { createdAt: c.createdAt.toISOString(), lastUsedAt: c.lastUsedAt?.toISOString() ?? null } : null };
 }
 
 // every Claude they connected loses its key

@@ -10,7 +10,7 @@ const input = "min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-3 
 
 type Active = { createdAt: string; lastUsedAt: string | null } | null;
 
-// Your Claude on the Sales dashboard (MCP): the one address to paste into
+// Your Claude on the Sales dashboard (MCP): your own address to paste into
 // Claude, which then signs you in (lib/mcp/oauth); once connected, when and
 // last used, and Disconnect. On Integrations as a card; in the Account
 // window as a section of it, so `className` swaps the card's look, and
@@ -49,7 +49,7 @@ export function ClaudeConnection({ url, active, onChange, className = "mb-4 brea
           </span>
         )}
       </div>
-      <p className="-mt-2 text-sm text-muted">Lets your Claude read the Sales boards and add or update leads, as you. It never deletes.</p>
+      <p className="-mt-2 text-sm text-muted">Lets your Claude read, add to and change the Sales boards, as you. Only Level 1 can use it to delete.</p>
 
       <div className="flex flex-col gap-2">
         <div className="flex gap-2">

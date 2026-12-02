@@ -11,6 +11,10 @@ export { VIEWER_SELECT };
 // the viewer, so every action checks and records them as usual.
 const acting = new AsyncLocalStorage<Viewer & { name: string }>();
 export const runAs = <T>(viewer: Viewer & { name: string }, work: () => Promise<T>): Promise<T> => acting.run(viewer, work);
+// Whether this is their Claude asking. Whoever has it connected can make any
+// change its tools offer, whatever their level can do in the app (Abhishek,
+// 1 Dec 2026), on the leads they can see. Deleting stays Level 1's (lib/mcp/tools).
+export const viaClaude = () => !!acting.getStore();
 
 // The signed-in person as a Viewer, once per request. Looking as themselves
 // (the usual), it's the row signing in already read; only "View as" asks

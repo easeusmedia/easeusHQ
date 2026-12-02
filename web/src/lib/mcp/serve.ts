@@ -9,7 +9,8 @@ type KeyViewer = NonNullable<Awaited<ReturnType<typeof viewerForKey>>>;
 
 // One MCP message (Streamable HTTP, stateless: one POST, one answer), run as
 // the key's owner (runAs) through the same actions the app uses. Shared by
-// /api/mcp (signed in through OAuth) and /api/mcp/<key> (a key in the address).
+// /api/mcp and /api/mcp/u/<person> (signed in through OAuth) and /api/mcp/<key>
+// (a key in the address).
 export async function answerMcp(request: Request, viewer: KeyViewer): Promise<Response> {
   if (Number(request.headers.get("content-length") ?? 0) > 4_000_000) return NextResponse.json({ error: "That's too much at once. Send fewer leads a call." }, { status: 413 });
   const body = await request.json().catch(() => null);
@@ -17,8 +18,12 @@ export async function answerMcp(request: Request, viewer: KeyViewer): Promise<Re
 
   const { connectionId, lastUsedAt, ...acting } = viewer;
   const origin = originOf(request.headers);
-  const info = { ...INFO, icons: [{ src: `${origin}/app-icon-512.png`, mimeType: "image/png", sizes: ["512x512"] }], websiteUrl: origin };
-  const answer = await runAs(acting, () => handleRpc(body, salesTools(acting, origin), info));
+  // whose this is, on every tool too, as not every Claude reads the instructions:
+  // people sharing a Claude account each have their own connected
+  const whose = `${acting.name.replace(/ via Claude$/, "")}'s Easeus HQ. If someone else's is connected too, use the one that belongs to whoever is asking. If you don't know who that is, ask before using either.`;
+  const tools = salesTools(acting, origin).map((t) => ({ ...t, description: `${whose} ${t.description}` }));
+  const info = { ...INFO, instructions: `${whose}\n${INFO.instructions}`, icons: [{ src: `${origin}/app-icon-512.png`, mimeType: "image/png", sizes: ["512x512"] }], websiteUrl: origin };
+  const answer = await runAs(acting, () => handleRpc(body, tools, info));
   await touchKey(connectionId, lastUsedAt);
 
   if (answer === null) return new Response(null, { status: 202 });
