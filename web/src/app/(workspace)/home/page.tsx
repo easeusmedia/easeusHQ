@@ -15,6 +15,7 @@ import { calendarAccount, listMeetings, type Meeting } from "@/lib/googleCalenda
 import { sweepIfDue } from "@/lib/taskTrack";
 import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { billingReminders } from "@/lib/billingReminders";
+import { applyNoticeState, NOTICE_STATE_KEY, readNoticeState } from "@/lib/noticeState";
 import { loadWork, ROLE_KINDS_SELECT, roleKinds } from "../workData";
 import { HomeView, type HomeItem, type Notice } from "./HomeView";
 import { noticeOf, noticesPopupDue } from "./notices";
@@ -61,7 +62,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   };
 
   // all of it side by side, Google included: nothing here waits on anything else
-  const [tasks, work, users, teams, kinds, calendar, googleApp, mine, extras, , productionLevel3, popupDue, realId, numbers] = await Promise.all([
+  const [tasks, work, users, teams, kinds, calendar, googleApp, mine, extras, , productionLevel3, popupDue, realId, numbers, stateRow] = await Promise.all([
     prisma.task.findMany({
       where: { AND: [LIVE_TASK, scope] },
       include: { assignedTo: { select: PUBLIC_USER_SELECT }, tags: true, project: { include: { client: { select: PUBLIC_CLIENT_SELECT } } }, team: { select: { name: true } }, shares: { where: { userId: viewer.id }, select: { id: true } } },
@@ -90,6 +91,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getRealUserId(),
     // the numbers across the top (home/numbers)
     homeNumbers(viewer, today),
+    // what they've decided about their notices (lib/noticeState)
+    prisma.appSetting.findUnique({ where: { key: NOTICE_STATE_KEY(viewer.id) } }),
   ]);
 
   // the notices are on screen now: seen, but marked new this once (the
@@ -166,10 +169,33 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const late = items.filter((i) => i.due && i.due < today).length;
   const shownNumbers = numbers.groups.map((g) => ({ ...g, items: g.items.map((n) => (n.key === "late" ? { ...n, value: late, alarm: late > 0 } : n)) }));
 
-  const notices: Notice[] = [
+  // what they've decided about each (lib/noticeState): done and Later off,
+  // a task's line under it, the pressing ones first
+  const all: Notice[] = [
     ...extras,
     ...mine.map((n) => noticeOf(n, fresh.has(n.id))),
   ];
+  const decided = readNoticeState(stateRow?.value);
+  const taskIds = Object.values(decided).flatMap((d) => (d.task ? [d.task] : []));
+  const linked = taskIds.length
+    ? await prisma.workTask.findMany({ where: { id: { in: taskIds } }, select: { id: true, status: true, dueDate: true, assignedTo: { select: { id: true, name: true } } } })
+    : [];
+  const { shown: notices, back } = applyNoticeState(
+    all,
+    decided,
+    new Map(linked.map((t) => [t.id, { done: t.status === "done", due: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null, who: t.assignedTo.id === viewer.id ? "You" : t.assignedTo.name.split(" ")[0] }])),
+    today,
+  );
+  // a Later that's come: back now, so off the list of decisions
+  if (back.length && realId === viewer.id) {
+    after(async () => {
+      const key = NOTICE_STATE_KEY(viewer.id);
+      const row = await prisma.appSetting.findUnique({ where: { key } });
+      const next = readNoticeState(row?.value);
+      for (const k of back) delete next[k];
+      await prisma.appSetting.update({ where: { key }, data: { value: JSON.stringify(next) } }).catch(() => {});
+    });
+  }
 
   // IST, where everyone is
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(now));
@@ -215,7 +241,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 // seen beyond Level 1's eyes (Ashmit, 2 Dec 2026)
 async function levelOneNotices(today: string, viewerId: string): Promise<Notice[]> {
   const [invoices, billing, contracts, messages, hiddenRow] = await Promise.all([
-    prisma.invoice.findMany({ where: { status: { in: ["ready", "sent", "overdue"] } }, select: { id: true, number: true, status: true, dueDate: true, client: { select: { name: true } } } }),
+    prisma.invoice.findMany({ where: { status: { in: ["ready", "sent", "overdue"] } }, select: { id: true, number: true, status: true, dueDate: true, clientId: true, client: { select: { name: true } } } }),
     prisma.client.findMany({
       where: { status: "current", billingCadence: { not: null } },
       select: {
@@ -255,9 +281,12 @@ async function levelOneNotices(today: string, viewerId: string): Promise<Notice[
           tone: late > 0 ? ("rose" as const) : ("amber" as const),
           text: i.status === "ready" ? `${what} is ready to send` : late > 0 ? `${what} is ${plural(late, "day")} overdue` : `${what} is due ${due === today ? "today" : `on ${shortDay(due!)}`}`,
           href: "/finance",
+          clientId: i.clientId,
+          taskTitle: `${i.status === "ready" ? "Send" : late > 0 ? "Chase" : "Follow up on"} ${what.charAt(0).toLowerCase()}${what.slice(1)}`,
         };
       }),
-    ...bills.map((b) => ({ ...b, kind: "invoice" as const, tone: "amber" as const })),
+    // done here marks the batch or month invoiced (home/actions noticeDone)
+    ...bills.map(({ task, ...b }) => ({ ...b, taskTitle: task, doneLabel: "Mark invoiced", kind: "invoice" as const, tone: "amber" as const })),
     ...(contracts ? [{ key: "contracts", kind: "contract" as const, tone: "accent" as const, text: `${plural(contracts, "contract")} waiting for terms`, href: "/contracts" }] : []),
     ...(messages ? [{ key: "messages", kind: "message" as const, tone: "accent" as const, text: `${plural(messages, "new message")} from clients`, href: "/clients" }] : []),
   ];

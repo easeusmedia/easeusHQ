@@ -31,10 +31,12 @@ export type ReminderClient = {
   projects: { id: string; status: string; completedAt: Date | null; createdAt: Date; invoiceBatch: string | null; invoiceStatus: string | null }[];
 };
 
-export type BillingReminder = { key: string; text: string; href: string };
+// task: the to-do it becomes, if someone makes one of it (home Notices)
+export type BillingReminder = { key: string; text: string; href: string; clientId: string; task: string };
 
 const IST = 5.5 * 3_600_000;
 const DAY = 86_400_000;
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const istDay = (d: Date) => new Date(d.getTime() + IST).toISOString().slice(0, 10);
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
@@ -72,7 +74,7 @@ export function billingReminders(clients: ReminderClient[], today: string): Bill
       if (doneOn < addDays(today, -BATCH_WINDOW)) return [];
       const named = (c.invoiceNames as Record<string, unknown> | null | undefined)?.[batch.key];
       const label = typeof named === "string" && named.trim() ? named.trim() : batch.label;
-      return [{ key: `m${c.id}:${batch.key}`, text: `${c.name}: ${label} is done, ready to bill`, href }];
+      return [{ key: `m${c.id}:${batch.key}`, text: `${c.name}: ${label} is done, ready to bill`, href, clientId: c.id, task: `Send the ${label} invoice to ${c.name}` }];
     }
 
     if (rule.cadence === "monthly_date" && rule.dayOfMonth) {
@@ -86,7 +88,7 @@ export function billingReminders(clients: ReminderClient[], today: string): Bill
       const thisMonth = clientBatches(c.projects, rule, today).find((b) => b.key === month);
       if (thisMonth && marked(thisMonth.ids)) return [];
       const text = today < billOn ? `${c.name} bills on ${short(billOn)}` : `${c.name} is due its bill (${short(billOn)})`;
-      return [{ key: `b${c.id}:${month}`, text, href }];
+      return [{ key: `b${c.id}:${month}`, text, href, clientId: c.id, task: `Send the ${MONTH_NAMES[m - 1]} invoice to ${c.name}` }];
     }
 
     return [];

@@ -44,7 +44,7 @@ import { addDays, daysBetween, shortDay, weekday } from "@/lib/editorKpi";
 import { calendarConsentUrl } from "@/lib/driveClient";
 import type { Role } from "@/lib/workflow";
 import type { Meeting } from "@/lib/googleCalendar";
-import { addNotice, clearNotice, forwardNotice, hideNotice, noticesSeen, scheduleMeeting, setNoticeRemark } from "./actions";
+import { addNotice, clearNotice, forwardNotice, hideNotice, noticeDone, noticeLater, noticesSeen, noticeToTask, scheduleMeeting, setNoticeRemark } from "./actions";
 import { warmTask } from "../taskWarm";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { useFrozen } from "../FrozenTasks";
@@ -88,6 +88,13 @@ export type Notice = {
   remark?: string | null;
   forwardedBy?: string | null;
   forwardRemark?: string | null;
+  // made into a task (lib/noticeState): the client it's about, the task's
+  // name to start from, what Done says ("Mark invoiced"), and the task once
+  // made: who has it, when it's due, whether that's passed
+  clientId?: string;
+  taskTitle?: string;
+  doneLabel?: string;
+  task?: { who: string; due: string | null; late: boolean };
 };
 
 type Env = { editors: { id: string; name: string }[]; projects: Project[]; taskTags: TaskTagOption[]; actingRole: Role; actingUserId: string };
@@ -814,6 +821,9 @@ export function HomeView({
         canNote={canNote}
         canForward={canForward}
         people={people.filter((p) => p.id !== meId)}
+        assignees={composer.assignees}
+        meId={meId}
+        today={today}
         onOpen={(key) => items.some((i) => i.key === key) && open(key)}
         collapsed={layout.collapsed.includes("notices")}
         onCollapse={() => collapse("notices")}
@@ -1116,6 +1126,9 @@ export function NoticesSection({
   canNote,
   canForward,
   people,
+  assignees = [],
+  meId = "",
+  today = "",
   onOpen,
   collapsed,
   onCollapse,
@@ -1125,6 +1138,11 @@ export function NoticesSection({
   canNote: boolean;
   canForward: boolean;
   people: { id: string; name: string }[];
+  // who a task made from a notice can go to (Level 1 and 2), them included
+  assignees?: { id: string; name: string }[];
+  // Home's: Done, Task and Later on each (Sales' home keeps its ⋯ menu only)
+  meId?: string;
+  today?: string;
   onOpen: (key: string) => void;
   collapsed: boolean;
   onCollapse: () => void;
@@ -1190,6 +1208,59 @@ export function NoticesSection({
     }
     router.refresh();
   }
+
+  // Done, Later: it folds away as Clear does, and comes back if the save fails
+  async function settle(n: Notice, run: () => Promise<{ error?: string }>) {
+    const k = n.key;
+    setLater(null);
+    setLeaving((s) => new Set(s).add(k));
+    setTimeout(() => setGone((s) => new Set(s).add(k)), 300);
+    const res = await run().catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
+    if (res.error) {
+      setError(res.error);
+      setGone((s) => new Set([...s].filter((x) => x !== k)));
+      setLeaving((s) => new Set([...s].filter((x) => x !== k)));
+    }
+    router.refresh();
+  }
+  const done = (n: Notice) => settle(n, () => noticeDone({ key: n.key, id: n.id }));
+  const putOff = (n: Notice, day: string) => settle(n, () => noticeLater(n.key, day));
+
+  // a task made from it: its name, who has it, when it's due
+  const [tasking, setTasking] = useState<string | null>(null);
+  const [task, setTask] = useState({ title: "", who: meId, due: today });
+  const [later, setLater] = useState<string | null>(null);
+  const [made, setMade] = useState<string | null>(null);
+  const startTask = (n: Notice) => {
+    setRemarking(null);
+    setForwarding(null);
+    setLater(null);
+    setTask({ title: n.taskTitle ?? n.text, who: meId, due: today });
+    setTasking(n.key);
+  };
+  async function makeTask(n: Notice) {
+    setBusy(true);
+    setError(null);
+    const res = await noticeToTask({ key: n.key, clientId: n.clientId }, { title: task.title, assignedToId: task.who, due: task.due }).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
+    setBusy(false);
+    if (res.error) return setError(res.error);
+    setTasking(null);
+    setMade(n.key);
+    setTimeout(() => setMade((k) => (k === n.key ? null : k)), 2500);
+    router.refresh();
+  }
+  const acts = !!today && !!meId;
+  const nextMonday = acts ? addDays(today, (8 - weekday(today)) % 7 || 7) : "";
+  const LATER = acts
+    ? [
+        { label: "Tomorrow", day: addDays(today, 1) },
+        { label: "In 3 days", day: addDays(today, 3) },
+        { label: "Next week", day: nextMonday },
+      ]
+    : [];
+  const others = assignees.filter((p) => p.id !== meId);
+  const ACT = "flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted ring-1 ring-white/[0.07] transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50";
+  const CHIP = "chip flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs";
 
   async function add() {
     if (!text.trim()) return setWriting(false);
@@ -1304,13 +1375,108 @@ export function NoticesSection({
                               </button>
                             )}
                             <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); clear(n); }}>
-                              <X size={14} className="text-muted" /> Clear
+                              <X size={14} className="text-muted" /> Dismiss
                             </button>
                           </>
                         )}
                       </MoreMenu>
                     </div>
                   </div>
+                  {/* what to do with it (Ashmit, 2 Dec 2026): Done, make it a task,
+                      or Later; the rest in its ⋯ menu */}
+                  {acts && <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-1">
+                    {n.task && (
+                      <span className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs ${n.task.late ? "bg-rose-400/15 text-rose-300" : "bg-white/[0.05] text-foreground/80"}`}>
+                        <ListChecks size={12} />
+                        Task: {n.task.who}
+                        {n.task.due && ` · due ${n.task.due === today ? "today" : shortDay(n.task.due)}`}
+                        {n.task.late && " · late"}
+                      </span>
+                    )}
+                    <button type="button" onClick={() => done(n)} className={ACT}>
+                      <Check size={13} /> {n.doneLabel ?? "Done"}
+                    </button>
+                    {canForward && !n.task && (
+                      <button type="button" onClick={() => (tasking === n.key ? setTasking(null) : startTask(n))} aria-expanded={tasking === n.key} className={ACT}>
+                        <Plus size={13} /> Task
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTasking(null);
+                        setLater(later === n.key ? null : n.key);
+                      }}
+                      aria-expanded={later === n.key}
+                      className={ACT}
+                    >
+                      <Clock size={13} /> Later
+                    </button>
+                    {made === n.key && <span className="fade-in text-xs text-emerald-300">Task made</span>}
+                  </div>}
+                  {/* Later: when it should come back */}
+                  <Fold open={later === n.key}>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-2.5">
+                      <span className="px-1 text-xs text-muted">Back on</span>
+                      {LATER.map((l) => (
+                        <button key={l.label} type="button" onClick={() => putOff(n, l.day)} className={CHIP} title={`${WEEKDAY[weekday(l.day)]} ${shortDay(l.day)}`}>
+                          {l.label}
+                        </button>
+                      ))}
+                      {later === n.key && <DatePicker value="" onChange={(d) => d && putOff(n, d)} placeholder="Pick a day" />}
+                      <button type="button" onClick={() => setLater(null)} aria-label="Cancel" className="ml-auto px-1 text-muted hover:text-foreground">
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </Fold>
+                  {/* a task made from it: its name, who has it, when it's due */}
+                  <Fold open={tasking === n.key}>
+                    {tasking === n.key && (
+                      <div className="mt-1.5 flex flex-col gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-3">
+                        <input
+                          autoFocus
+                          value={task.title}
+                          disabled={busy}
+                          onChange={(e) => setTask((t) => ({ ...t, title: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") makeTask(n);
+                            else if (e.key === "Escape") setTasking(null);
+                          }}
+                          placeholder="What needs doing"
+                          className="w-full rounded-xl bg-white/[0.04] px-3 py-2 text-sm ring-1 ring-white/[0.08] outline-none! placeholder:text-muted/60 focus:ring-white/[0.18]"
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="w-9 text-xs text-muted">For</span>
+                          {[{ id: meId, name: "Me" }, ...others].map((p) => (
+                            <button key={p.id} type="button" aria-pressed={task.who === p.id} onClick={() => setTask((t) => ({ ...t, who: p.id }))} className="chip flex items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 text-xs">
+                              <Avatar name={p.id === meId ? "Me" : p.name} size={18} presence={false} />
+                              {p.id === meId ? "Me" : p.name.split(" ")[0]}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="w-9 text-xs text-muted">Due</span>
+                          {[
+                            { label: "Today", day: today },
+                            { label: "Tomorrow", day: addDays(today, 1) },
+                          ].map((d) => (
+                            <button key={d.label} type="button" aria-pressed={task.due === d.day} onClick={() => setTask((t) => ({ ...t, due: d.day }))} className={CHIP}>
+                              {d.label}
+                            </button>
+                          ))}
+                          <DatePicker value={task.due} onChange={(d) => setTask((t) => ({ ...t, due: d }))} placeholder="Pick a day" />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <button type="button" onClick={() => setTasking(null)} className="btn btn-sm btn-ghost">
+                            Cancel
+                          </button>
+                          <button type="button" onClick={() => makeTask(n)} disabled={busy || !task.title.trim()} className="btn btn-sm btn-glow disabled:opacity-50">
+                            <Plus size={13} /> {busy ? "Making…" : task.who === meId ? "Add to my tasks" : `Give to ${others.find((p) => p.id === task.who)?.name.split(" ")[0] ?? "them"}`}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </Fold>
                   {/* a remark of their own, written under it */}
                   <Fold open={remarking === n.key}>
                     <div className="mt-1.5 flex items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 py-2.5">

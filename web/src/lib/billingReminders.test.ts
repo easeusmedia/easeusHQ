@@ -42,7 +42,7 @@ test("nothing while a batch is still being made, even with an earlier batch done
 
 test("a batch whose last video is done is ready to bill", () => {
   const r = billingReminders([batchClient([...batch1, ...batch2, done("h", "2026-12-01")])], "2026-12-02");
-  assert.deepEqual(r, [{ key: "mc1:batch-2", text: "Podcast Co: Batch 2 is done, ready to bill", href: "/clients/podcast-co" }]);
+  assert.deepEqual(r, [{ key: "mc1:batch-2", text: "Podcast Co: Batch 2 is done, ready to bill", href: "/clients/podcast-co", clientId: "c1", task: "Send the Batch 2 invoice to Podcast Co" }]);
 });
 
 test("it stays while the next batch has only just been started", () => {
@@ -68,6 +68,7 @@ test("a monthly bill is mentioned two days before its day, then is due", () => {
   assert.equal(billingReminders([monthlyClient(24)], "2026-12-22")[0].text, "Monthly Co bills on 24 Dec");
   assert.equal(billingReminders([monthlyClient(24)], "2026-12-24")[0].text, "Monthly Co is due its bill (24 Dec)");
   assert.equal(billingReminders([monthlyClient(24)], "2026-12-30")[0].key, "bc2:2026-12");
+  assert.equal(billingReminders([monthlyClient(24)], "2026-12-30")[0].task, "Send the December invoice to Monthly Co");
 });
 
 test("a monthly bill already made this month isn't asked for", () => {

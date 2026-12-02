@@ -17,7 +17,8 @@ import { withUndo } from "@/lib/undo";
 
 export type WorkTaskLink = { label: string; url: string };
 export type WorkTaskAttachment = { name: string; dataUrl: string };
-export type WorkTaskFormState = { error?: string; success?: boolean };
+// id: the to-do made, when one was
+export type WorkTaskFormState = { error?: string; success?: boolean; id?: string };
 
 // Every actions below re-derives who's *really* signed in from the session
 // — never trusts a client-supplied id for that — since the one rule this
@@ -129,7 +130,7 @@ export async function createWorkTask(input: {
   await mirrorIfOperations(assignedToId, created.id);
 
   revalidatePath("/my-tasks");
-  return { success: true };
+  return { success: true, id: created.id };
 }
 
 // Shared by create and the sync button: only Operations (and not the admin)
