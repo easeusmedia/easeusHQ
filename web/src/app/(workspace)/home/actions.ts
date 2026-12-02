@@ -7,7 +7,7 @@ import { getRealUserId } from "@/lib/auth";
 import { dayOf } from "@/lib/editorKpi";
 import { POPUP_KEY } from "./notices";
 import { isFounder, isLead } from "@/lib/scope";
-import { createMeeting, forgetCalendarToken, MEETINGS_TAG, myCalendarKeys, sharedCalendarKey } from "@/lib/googleCalendar";
+import { createMeeting, forgetCalendarToken, MEETINGS_TAG, myCalendarKeys } from "@/lib/googleCalendar";
 import { withUndo } from "@/lib/undo";
 import { clientBatches } from "@/lib/invoiceBatches";
 import { NOTICE_STATE_KEY, readNoticeState, withDecision, type NoticeDecision } from "@/lib/noticeState";
@@ -235,7 +235,7 @@ export async function disconnectMyCalendar(): Promise<{ error?: string }> {
   const id = await getRealUserId();
   if (!id) return { error: "Please sign in again." };
   const keys = myCalendarKeys(id);
-  await prisma.appSetting.deleteMany({ where: { key: { in: [...Object.values(keys), sharedCalendarKey(id)] } } });
+  await prisma.appSetting.deleteMany({ where: { key: { in: Object.values(keys) } } });
   forgetCalendarToken(id);
   updateTag(MEETINGS_TAG);
   revalidatePath("/home");

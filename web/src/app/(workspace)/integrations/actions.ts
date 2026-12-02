@@ -12,7 +12,7 @@ import { APIFY_SETTINGS } from "@/lib/apify";
 import { CLAUDE_SETTINGS, checkClaudeKey } from "@/lib/claude";
 import { AI_ADMIN_KEY, AI_BUDGET, readCostReport } from "@/lib/ai";
 import { GMAIL_SETTINGS, SALES_GMAIL_SETTINGS } from "@/lib/gmail";
-import { CALENDAR_SETTINGS, MEETINGS_TAG, MY_CALENDAR_APP, calendarAccount, canReadShared, sharedCalendarKey } from "@/lib/googleCalendar";
+import { CALENDAR_SETTINGS, MEETINGS_TAG, MY_CALENDAR_APP, calendarAllowedKey, forgetCalendarToken, myCalendarKeys } from "@/lib/googleCalendar";
 import { mcpPathFor, originOf } from "@/lib/mcp/oauth";
 import { connectsClaude } from "@/lib/scope";
 
@@ -45,27 +45,20 @@ export async function saveCalendarApp(clientId: string, clientSecret: string): P
   return {};
 }
 
-// Someone's own calendar on their Home (lib/googleCalendar sharedCalendar):
-// kept once the company's account can read it, ie it's shared with it
-export async function addOwnCalendar(userId: string, address: string): Promise<{ error?: string }> {
+// Who may connect their own calendar from Home (lib/googleCalendar
+// calendarAllowedKey). Taking it away ends their connection too.
+export async function allowOwnCalendar(userId: string): Promise<{ error?: string }> {
   if (!(await requireAdmin())) return { error: "Only an admin can change this." };
-  const email = address.trim().toLowerCase();
-  if (!userId) return { error: "Pick who it's for." };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter the calendar's email address." };
-  const person = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
-  if (!person) return { error: "That person isn't here any more." };
-  const company = await calendarAccount();
-  if (company === null) return { error: "Connect the company calendar first." };
-  if (!(await canReadShared(email))) return { error: `${company || "The company account"} can't see that calendar yet. Share it with ${company || "the company account"} in Google Calendar first.` };
-  await saveDriveSettings({ [sharedCalendarKey(userId)]: email });
-  updateTag(MEETINGS_TAG);
+  if (!userId || !(await prisma.user.findUnique({ where: { id: userId }, select: { id: true } }))) return { error: "Pick who it's for." };
+  await saveDriveSettings({ [calendarAllowedKey(userId)]: "1" });
   revalidatePath("/integrations");
   revalidatePath("/home");
   return {};
 }
 export async function removeOwnCalendar(userId: string): Promise<{ error?: string }> {
   if (!(await requireAdmin())) return { error: "Only an admin can change this." };
-  await saveDriveSettings({ [sharedCalendarKey(userId)]: null });
+  await prisma.appSetting.deleteMany({ where: { key: { in: [calendarAllowedKey(userId), ...Object.values(myCalendarKeys(userId))] } } });
+  forgetCalendarToken(userId);
   updateTag(MEETINGS_TAG);
   revalidatePath("/integrations");
   revalidatePath("/home");
