@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getViewer } from "@/lib/viewer";
 import { getRealUserId } from "@/lib/auth";
 import { getAllUsers, assignOptionsFor } from "@/lib/users";
-import { assigneeWhere, DEPT, effectiveRole, isFounder, isLead, isMember, seesClients } from "@/lib/scope";
+import { assigneeWhere, DEPT, effectiveRole, isFounder, isLead, isMember, seesClients, seesTeamWork } from "@/lib/scope";
 import { inHand } from "@/lib/history";
 import { LIVE_TASK } from "@/lib/workflow";
 import { STAGE, stageLabel, stageMeaning } from "@/lib/stages";
@@ -164,7 +164,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   // Late tasks, as Work in progress counts its Overdue (home/numbers)
   const late = items.filter((i) => i.due && i.due < today).length;
-  const shownNumbers = numbers.map((g) => ({ ...g, items: g.items.map((n) => (n.key === "late" ? { ...n, value: late, alarm: late > 0 } : n)) }));
+  const shownNumbers = numbers.groups.map((g) => ({ ...g, items: g.items.map((n) => (n.key === "late" ? { ...n, value: late, alarm: late > 0 } : n)) }));
 
   const notices: Notice[] = [
     ...extras,
@@ -189,6 +189,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       // Level 1 and 2 remark on and forward their notices
       canForward={full || isLead(viewer)}
       numbers={shownNumbers}
+      clients={numbers.clients}
+      newClients={numbers.newClients}
+      // a person's name in Work in progress opens their Team work
+      teamWork={seesTeamWork(viewer)}
       items={items}
       notices={notices}
       // not while Level 1 is looking as someone else

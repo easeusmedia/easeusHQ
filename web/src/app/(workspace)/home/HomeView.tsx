@@ -49,7 +49,7 @@ import { warmTask } from "../taskWarm";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { useFrozen } from "../FrozenTasks";
 import { MENU_ITEM, MoreMenu } from "../MoreMenu";
-import type { HomeNumberGroup } from "./numbers";
+import type { HomeClient, HomeNumberGroup } from "./numbers";
 
 export type HomeItem = {
   key: string;
@@ -236,6 +236,48 @@ function dueText(due: string | null, today: string): { text: string; pill: strin
   return { text: `Due ${shortDay(due)}`, pill: "bg-white/[0.07] text-foreground/70" };
 }
 
+// Every active client across the top (Ashmit, 2 Dec 2026), each opening
+// its page: what's open for them, and what's late in red
+function ClientStrip({ clients, newClients }: { clients: HomeClient[]; newClients: number }) {
+  if (!clients.length) return null;
+  return (
+    <section aria-label="Active clients" className="panel shrink-0 rounded-2xl px-4 py-3">
+      <div className="mb-2 flex items-center gap-2">
+        <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted">Active clients</h2>
+        <span className="rounded-full bg-accent/15 px-1.5 py-px text-[11px] font-medium tabular-nums text-accent">{clients.length}</span>
+        {newClients > 0 && <span className="text-[11px] text-muted">+{newClients} this month</span>}
+        <Link href="/clients" className="ml-auto flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground">
+          All clients <ArrowUpRight size={12} />
+        </Link>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+        {clients.map((c) => (
+          <Link
+            key={c.id}
+            href={`/clients/${c.slug}`}
+            title={c.niche ?? undefined}
+            className="flex min-w-0 items-center gap-2.5 rounded-xl bg-white/[0.03] px-2.5 py-2 ring-1 ring-white/[0.06] transition-colors hover:bg-white/[0.07]"
+          >
+            {c.logo ? (
+              // eslint-disable-next-line @next/next/no-img-element -- the logo's own small route, as on the Clients page
+              <img src={c.logo} alt="" className="photo shrink-0" style={{ width: 28, height: 28 }} />
+            ) : (
+              <Avatar name={c.name} size={28} />
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{c.name}</span>
+              <span className="block truncate text-[11px] tabular-nums text-muted">
+                {c.open} open
+                {c.late > 0 && <span className="text-rose-300"> · {c.late} late</span>}
+              </span>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 // The numbers across the top (home/numbers): each group in its own panel,
 // each number opening the page behind it. Sales reads left to right, lead to
 // client. Red when it needs fixing; muted at zero.
@@ -354,6 +396,9 @@ export function HomeView({
   canNote,
   canForward,
   numbers = [],
+  clients = [],
+  newClients = 0,
+  teamWork = false,
   items,
   notices,
   popup = false,
@@ -374,6 +419,11 @@ export function HomeView({
   canForward: boolean;
   // the numbers across the top, by group (home/numbers); none for Level 3
   numbers?: HomeNumberGroup[];
+  // every active client they see, as a card across the top
+  clients?: HomeClient[];
+  newClients?: number;
+  // whether a person's name in Work in progress opens their Team work
+  teamWork?: boolean;
   items: HomeItem[];
   notices: Notice[];
   // the day's first look: the notices open in a window (NoticesPopup)
@@ -630,12 +680,25 @@ export function HomeView({
             const isOpen = !folded.has(k);
             return (
               <div key={g.name} className="rounded-[1.25rem] bg-white/[0.025] p-2 ring-1 ring-white/[0.06]">
-                <button type="button" onClick={() => fold(k)} aria-expanded={isOpen} className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left">
-                  {person && <Avatar name={person.name} size={28} />}
-                  <span className="truncate text-base font-semibold tracking-tight">{g.name}</span>
-                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-xs font-medium tabular-nums text-muted">{g.items.length}</span>
-                  <ChevronDown size={15} className={`ml-auto shrink-0 text-muted transition-transform duration-300 ${isOpen ? "" : "-rotate-90"}`} />
-                </button>
+                <div className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5">
+                  {/* a person's name opens their Team work (Ashmit, 2 Dec 2026); the rest folds */}
+                  {person && teamWork ? (
+                    <Link href={`/team-work?person=${person.id}`} title={`Open ${person.name}'s work`} className="group/name flex min-w-0 items-center gap-2.5">
+                      <Avatar name={person.name} size={28} />
+                      <span className="truncate text-base font-semibold tracking-tight underline-offset-4 group-hover/name:underline">{g.name}</span>
+                      <ArrowUpRight size={13} className="shrink-0 text-muted opacity-0 transition-opacity group-hover/name:opacity-100" />
+                    </Link>
+                  ) : (
+                    <>
+                      {person && <Avatar name={person.name} size={28} />}
+                      <span className="truncate text-base font-semibold tracking-tight">{g.name}</span>
+                    </>
+                  )}
+                  <button type="button" onClick={() => fold(k)} aria-expanded={isOpen} aria-label={`${isOpen ? "Fold" : "Open"} ${g.name}`} className="flex flex-1 items-center gap-2.5 self-stretch text-left">
+                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-xs font-medium tabular-nums text-muted">{g.items.length}</span>
+                    <ChevronDown size={15} className={`ml-auto shrink-0 text-muted transition-transform duration-300 ${isOpen ? "" : "-rotate-90"}`} />
+                  </button>
+                </div>
                 {/* its work, card under card, as in My tasks */}
                 <Fold open={isOpen}>
                   <div className="pt-1.5">
@@ -795,6 +858,8 @@ export function HomeView({
           )}
         </div>
       </header>
+
+      <ClientStrip clients={clients} newClients={newClients} />
 
       <NumberStrip
         groups={numbers}

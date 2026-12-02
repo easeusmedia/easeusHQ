@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { addDays, mondayOf } from "@/lib/editorKpi";
 import { assigneeWhere, DEPT, isFounder, isLead, visibleClientWhere, type Viewer } from "@/lib/scope";
-import { LIVE_TASK } from "@/lib/workflow";
+import { IN_PROGRESS, LIVE_TASK } from "@/lib/workflow";
+import { logoSrcAt } from "@/lib/photos";
+import { logoVersions } from "@/lib/pictureVersions";
 import { dayOf as dayStage, isReplied } from "@/lib/space";
 import { uploadedTo } from "../org/space/data";
 
@@ -9,9 +11,10 @@ import { uploadedTo } from "../org/space/data";
 // whether the business is moving, each opening the page behind it. Never
 // money: Home is seen beyond Level 1's eyes.
 //
-//   Level 1 (and the developer)  clients, delivery, and sales this week,
-//                                lead to client
-//   Level 2                      clients and delivery, over their departments
+//   Level 1 (and the developer)  every active client as a card, delivery,
+//                                and sales this week, lead to client
+//   Level 2                      their clients and delivery, over their
+//                                departments
 //   Level 3                      none
 
 export type HomeNumber = {
@@ -25,21 +28,28 @@ export type HomeNumber = {
   alarm?: boolean;
 };
 export type HomeNumberGroup = { title: string; funnel?: boolean; items: HomeNumber[] };
+// an active client as its card on Home: what's open for them, and what's late
+export type HomeClient = { id: string; slug: string; name: string; niche: string | null; logo: string | null; open: number; late: number };
+export type HomeTop = { groups: HomeNumberGroup[]; clients: HomeClient[]; newClients: number };
 
 // midnight in India on a yyyy-mm-dd day
 const midnight = (day: string) => new Date(`${day}T00:00:00+05:30`);
 
-export async function homeNumbers(viewer: Viewer, today: string): Promise<HomeNumberGroup[]> {
+export async function homeNumbers(viewer: Viewer, today: string): Promise<HomeTop> {
   const full = isFounder(viewer);
-  if (!full && !isLead(viewer)) return [];
+  if (!full && !isLead(viewer)) return { groups: [], clients: [], newClients: 0 };
   const scope = assigneeWhere(viewer);
   const clients = { status: "current", ...visibleClientWhere(viewer) };
+  const dayStart = midnight(today);
   const weekStart = midnight(mondayOf(today));
   const monthStart = midnight(`${today.slice(0, 7)}-01`);
 
-  // the new ones this month: under Active clients, or at the end of Sales
-  const [active, newClients, deliveredLogs, approval, messages, sales] = await Promise.all([
-    prisma.client.count({ where: clients }),
+  const [active, logos, open, newClients, deliveredLogs, approval, sales] = await Promise.all([
+    prisma.client.findMany({ where: clients, select: { id: true, slug: true, name: true, niche: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    logoVersions(),
+    // the work in hand for each, as the Clients page counts it (IN_PROGRESS)
+    prisma.task.findMany({ where: { AND: [LIVE_TASK, scope, { status: { in: IN_PROGRESS } }] }, select: { dueDate: true, handedOffAt: true, project: { select: { clientId: true } } } }),
+    // new this month: beside Active clients (Level 1's is also at the end of Sales)
     prisma.client.count({ where: { ...clients, createdAt: { gte: monthStart } } }),
     // what reached Delivered this week, from the stage changes (lib/stages)
     prisma.activityLog.findMany({
@@ -47,18 +57,15 @@ export async function homeNumbers(viewer: Viewer, today: string): Promise<HomeNu
       select: { entityId: true },
     }),
     prisma.task.count({ where: { AND: [LIVE_TASK, scope, { status: "sent_for_client_approval" }] } }),
-    prisma.clientFeedback.count({ where: { readAt: null, client: clients } }),
     full ? salesNumbers(today, weekStart, monthStart) : null,
   ]);
   const delivered = deliveredLogs.length
     ? await prisma.task.count({ where: { AND: [scope, { id: { in: [...new Set(deliveredLogs.map((l) => l.entityId))] }, status: "delivered_and_uploaded" }] } })
     : 0;
+  const count = (id: string, late: boolean) =>
+    open.filter((t) => t.project.clientId === id && (!late || (!!t.dueDate && t.dueDate < dayStart && !t.handedOffAt))).length;
 
   const groups: HomeNumberGroup[] = [
-    {
-      title: "Clients",
-      items: [{ key: "clients", label: "Active clients", value: active, note: newClients && !full ? `+${newClients} this month` : undefined, href: "/clients" }],
-    },
     {
       title: "Delivery",
       items: [
@@ -66,12 +73,15 @@ export async function homeNumbers(viewer: Viewer, today: string): Promise<HomeNu
         // filled in by Home from its own list, so it matches Overdue there (home/page)
         { key: "late", label: "Late tasks", value: 0, href: "/home" },
         { key: "approval", label: "With client for approval", value: approval, href: "/board" },
-        { key: "messages", label: "Unread client messages", value: messages, href: "/clients" },
       ],
     },
   ];
   if (sales) groups.push({ title: "Sales this week", funnel: true, items: sales });
-  return groups;
+  return {
+    groups,
+    clients: active.map((c) => ({ ...c, logo: logoSrcAt(c.slug, logos.get(c.id)), open: count(c.id, false), late: count(c.id, true) })),
+    newClients,
+  };
 }
 
 // Sales this week, lead to client: leads added, reached out to for the

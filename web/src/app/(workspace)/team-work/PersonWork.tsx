@@ -13,7 +13,7 @@ import { closeOnBackdrop } from "../dialog";
 import { deleteTaskPermanently } from "../actions";
 import { STAGE, stageLabel } from "@/lib/stages";
 import { spanLabel, windowful } from "@/lib/history";
-import { dayOf, daysBetween, shortDay } from "@/lib/editorKpi";
+import { addDays, dayOf, daysBetween, mondayOf, shortDay } from "@/lib/editorKpi";
 import type { TaskStatus } from "@/lib/workflow";
 import { moreCompleted, openTask } from "./actions";
 import type { DoneFilter, Overview, WorkCard } from "./data";
@@ -65,7 +65,9 @@ function DueTag({ due, today }: { due: string | null; today: string }) {
       : [dayLabel(due), "bg-white/[0.05] text-muted"];
   return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${tone}`}>{text}</span>;
 }
-export function PeopleWork({ people, today }: { people: { id: string; name: string; title: string | null; now: WorkCard[] }[]; today: string }) {
+// finishedOn: the people's work finished on that day instead of what they're
+// on now (team-work ?show=), each card opening that day on their own page
+export function PeopleWork({ people, today, finishedOn = null }: { people: { id: string; name: string; title: string | null; now: WorkCard[] }[]; today: string; finishedOn?: string | null }) {
   const [open, setOpen] = useState<WorkCard | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const show = (card: WorkCard) => {
@@ -79,14 +81,14 @@ export function PeopleWork({ people, today }: { people: { id: string; name: stri
           const n = p.now.length;
           const isLate = (c: WorkCard) => !!c.due && c.due < today;
           // the late ones first, then the soonest due
-          const tasks = [...p.now].sort((x, y) => Number(isLate(y)) - Number(isLate(x)) || (x.due ?? "9").localeCompare(y.due ?? "9"));
+          const tasks = finishedOn ? p.now : [...p.now].sort((x, y) => Number(isLate(y)) - Number(isLate(x)) || (x.due ?? "9").localeCompare(y.due ?? "9"));
           return (
             <div key={p.id} className={`relative flex min-w-0 flex-col rounded-2xl panel-soft panel-hover p-4 ${ARRIVE}`}>
               <div className="flex items-center gap-3 px-1">
                 <Avatar name={p.name} size={40} />
                 <div className="min-w-0 flex-1">
                   <PrefetchLink
-                    href={`/team-work?person=${p.id}`}
+                    href={finishedOn ? `/team-work?person=${p.id}&tab=completed&from=${finishedOn}&to=${finishedOn}` : `/team-work?person=${p.id}`}
                     className="block truncate font-medium outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-accent/60"
                   >
                     {p.name}
@@ -96,7 +98,7 @@ export function PeopleWork({ people, today }: { people: { id: string; name: stri
                 {n > 0 && <span className="shrink-0 rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs font-medium tabular-nums text-muted">{n}</span>}
               </div>
               <div className="mt-3.5 flex flex-col">
-                {n === 0 && <p className="rounded-xl bg-white/[0.025] px-3 py-3 text-sm text-muted">Nothing on now</p>}
+                {n === 0 && <p className="rounded-xl bg-white/[0.025] px-3 py-3 text-sm text-muted">{finishedOn ? "Nothing finished" : "Nothing on now"}</p>}
                 {/* a hairline between the tasks (21 Nov 2026) */}
                 <div className="flex flex-col divide-y divide-white/[0.06]">
                 {tasks.slice(0, SHOWN_TASKS).map((c) => {
@@ -108,14 +110,18 @@ export function PeopleWork({ people, today }: { people: { id: string; name: stri
                       onClick={() => show(c)}
                       className="relative z-[1] flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-white/[0.04]"
                     >
-                      <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${isLate(c) ? "bg-rose-400/10 text-rose-300" : "bg-accent/10 text-accent"}`}>
+                      <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${isLate(c) || (finishedOn && c.late) ? "bg-rose-400/10 text-rose-300" : finishedOn ? "bg-emerald-400/10 text-emerald-300" : "bg-accent/10 text-accent"}`}>
                         <Icon size={15} aria-hidden />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm">{c.title}</span>
                         <span className="block truncate text-xs text-muted">{c.where}</span>
                       </span>
-                      <DueTag due={c.due} today={today} />
+                      {finishedOn ? (
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${c.late ? "bg-rose-400/15 text-rose-300" : "bg-white/[0.05] text-muted"}`}>{c.late ? "Late" : "On time"}</span>
+                      ) : (
+                        <DueTag due={c.due} today={today} />
+                      )}
                     </button>
                   );
                 })}
@@ -154,7 +160,10 @@ export function PersonWork({
 }) {
   const params = useSearchParams();
   const tab: Tab = params.get("tab") === "completed" ? "completed" : "current";
-  const [range, setRange] = useState({ from: "", to: "" });
+  // a day or range can come in the address (?from=&to=), as Team work's
+  // Finished yesterday links it
+  const isDay = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
+  const [range, setRange] = useState({ from: isDay(params.get("from")), to: isDay(params.get("to")) });
   // what the finished list is narrowed to (Abhishek, 27 Nov 2026): search
   // words, settled a moment after typing stops, and the filters
   const [query, setQuery] = useState("");
@@ -265,6 +274,12 @@ export function PersonWork({
     { key: "completed", label: "Completed tasks", n: total },
   ] as const;
   const more = !!done && done.length < total;
+  const yesterday = addDays(today, -1);
+  const quickDays = [
+    { label: "Today", from: today, to: today },
+    { label: "Yesterday", from: yesterday, to: yesterday },
+    { label: "This week", from: mondayOf(today), to: today },
+  ];
 
   return (
     <div className="flex flex-col gap-8">
@@ -362,7 +377,22 @@ export function PersonWork({
                 ]}
                 onChange={(timing) => narrow({ timing })}
               />
-              <div className="flex items-center gap-2 sm:ml-auto">
+              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                {/* the days asked about most, one click each (Ashmit, 2 Dec 2026) */}
+                {quickDays.map((d) => {
+                  const on = range.from === d.from && range.to === d.to;
+                  return (
+                    <button
+                      key={d.label}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => pick(on ? { from: "", to: "" } : { from: d.from, to: d.to })}
+                      className={`h-[30px] rounded-full px-3 text-xs ring-1 transition-colors ${on ? "bg-white/[0.1] text-foreground ring-white/[0.16]" : "text-muted ring-white/[0.06] hover:text-foreground"}`}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
                 <DatePicker value={range.from} onChange={(from) => pick({ ...range, from })} placeholder="From" pill={{ icon: <CalendarDays size={12} className="text-emerald-400" /> }} />
                 <span className="text-xs text-muted">to</span>
                 <DatePicker value={range.to} onChange={(to) => pick({ ...range, to })} placeholder="To" pill={{ icon: <CalendarDays size={12} className="text-emerald-400" /> }} />
