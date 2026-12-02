@@ -43,7 +43,7 @@ import { addDays, daysBetween, shortDay, weekday } from "@/lib/editorKpi";
 import { calendarConsentUrl, myCalendarConsentUrl } from "@/lib/driveClient";
 import type { Role } from "@/lib/workflow";
 import type { Meeting } from "@/lib/googleCalendar";
-import { addNotice, clearNotice, disconnectMyCalendar, forwardNotice, hideNotice, noticeDone, noticeLater, noticesSeen, noticeToTask, scheduleMeeting } from "./actions";
+import { addNotice, clearNotice, disconnectMyCalendar, shareMyCalendar, forwardNotice, hideNotice, noticeDone, noticeLater, noticesSeen, noticeToTask, scheduleMeeting } from "./actions";
 import { warmTask } from "../taskWarm";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { useFrozen } from "../FrozenTasks";
@@ -447,7 +447,7 @@ export function HomeView({
     // their own Google Calendar beside the company's: whether they can connect
     // it here (it's really them), the account, what went wrong; why the last
     // try to connect it failed (Google's word, from the address)
-    mine?: { can: boolean; clientId: string; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
+    mine?: { can: boolean; shareWith: string; clientId: string; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
     connectError?: string | null;
   };
   people: { id: string; name: string }[];
@@ -951,7 +951,7 @@ function CalendarSection({
     // their own Google Calendar beside the company's: whether they can connect
     // it here (it's really them), the account, what went wrong; why the last
     // try to connect it failed (Google's word, from the address)
-    mine?: { can: boolean; clientId: string; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
+    mine?: { can: boolean; shareWith: string; clientId: string; account: string | null; error: string | null; reconnect?: boolean; tasksOff?: boolean };
     connectError?: string | null;
   };
   collapsed: boolean;
@@ -965,6 +965,19 @@ function CalendarSection({
   const [busy, setBusy] = useState(false);
   // to Google's own page, in this window, and back to Home (api/google/callback)
   const connectMine = () => window.location.assign(myCalendarConsentUrl(mine?.clientId ?? "", window.location.origin));
+  // their own calendar, shared with the company's account in Google Calendar
+  const [adding, setAdding] = useState(false);
+  const [address, setAddress] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  async function add() {
+    setBusy(true);
+    setAddError(null);
+    const res = await shareMyCalendar(address).catch(() => ({ error: "That didn't work. Try again." }));
+    setBusy(false);
+    if (res.error) return setAddError(res.error);
+    setAdding(false);
+    router.refresh();
+  }
   async function disconnect() {
     setBusy(true);
     await disconnectMyCalendar().catch(() => {});
@@ -1106,13 +1119,37 @@ function CalendarSection({
                   Disconnect
                 </button>
               </>
-            ) : (
+            ) : !adding ? (
               <>
                 <span className="min-w-0 flex-1">See your own meetings here too</span>
-                <button type="button" onClick={connectMine} className={ADD_BUTTON}>
-                  <CalendarDays size={14} /> Connect my calendar
+                <button type="button" onClick={() => setAdding(true)} className={ADD_BUTTON}>
+                  <CalendarDays size={14} /> Add my calendar
                 </button>
               </>
+            ) : (
+              <div className="fade-in flex w-full flex-col gap-2">
+                <p>
+                  In Google Calendar, open Settings, pick your calendar, and under Share with specific people add <span className="text-foreground">{mine.shareWith}</span> with See all event details. Then add your calendar&apos;s email address here.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && address && add()}
+                    placeholder="you@gmail.com"
+                    autoFocus
+                    className="min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-foreground"
+                  />
+                  <button type="button" onClick={add} disabled={busy || !address} className={ADD_BUTTON}>
+                    {busy ? "Adding…" : "Add"}
+                  </button>
+                  <button type="button" onClick={() => (setAdding(false), setAddError(null))} className="shrink-0 transition-colors hover:text-foreground">
+                    Cancel
+                  </button>
+                </div>
+                {addError && <p className="fade-in text-rose-200">{addError}</p>}
+              </div>
             )}
           </div>
         )}

@@ -223,6 +223,32 @@ const myWeekOf = unstable_cache(
 );
 export const listMyWeek = (from: Date, to: Date, who: string): Promise<MyWeek> => myWeekOf(from.toISOString(), to.toISOString(), who);
 
+// Someone's own calendar, shared with the company's account (Abhishek, 3 Dec
+// 2026): they share it in Google Calendar and add its address on Home, and
+// it's read through the company's connection. Nobody signs in to Google from
+// here, so Google shows no warning. Meetings only: Google Tasks can't be shared.
+export const sharedCalendarKey = (userId: string) => `calendar.shared:${userId}`;
+export async function sharedCalendar(userId: string): Promise<string | null> {
+  return (await prisma.appSetting.findUnique({ where: { key: sharedCalendarKey(userId) } }))?.value ?? null;
+}
+const eventsOf = (id: string, q: URLSearchParams) => `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(id)}/events?${q}`;
+// whether the company's account can read it yet, ie it's been shared
+export async function canReadShared(id: string): Promise<boolean> {
+  return google(eventsOf(id, new URLSearchParams({ maxResults: "1" })), null).then(
+    () => true,
+    () => false,
+  );
+}
+const sharedWeekOf = unstable_cache(
+  async (from: string, to: string, id: string): Promise<Meeting[]> => {
+    const body = await google<{ items?: GEvent[] }>(eventsOf(id, new URLSearchParams({ timeMin: from, timeMax: to, singleEvents: "true", orderBy: "startTime", maxResults: "250" })), null);
+    return (body.items ?? []).filter((e) => e.status !== "cancelled").map(toMeeting);
+  },
+  ["calendar-shared-week"],
+  { revalidate: 60, tags: [MEETINGS_TAG] },
+);
+export const listSharedWeek = (from: Date, to: Date, id: string): Promise<Meeting[]> => sharedWeekOf(from.toISOString(), to.toISOString(), id);
+
 // A meeting on the calendar, with a Meet link, and an invite to each person
 export async function createMeeting(input: { title: string; start: Date; end: Date; attendees: string[]; description?: string }): Promise<Meeting> {
   const body = await calendar<GEvent>("events?conferenceDataVersion=1&sendUpdates=all", {
