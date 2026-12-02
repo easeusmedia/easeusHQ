@@ -41,10 +41,10 @@ import type { WorkTaskCardData } from "../my-tasks/WorkTaskCard";
 import { TaskDetailsDialog } from "../TaskDetailsDialog";
 import type { TaskTagOption } from "../TaskTagPicker";
 import { addDays, daysBetween, shortDay, weekday } from "@/lib/editorKpi";
-import { calendarConsentUrl } from "@/lib/driveClient";
+import { calendarConsentUrl, myCalendarConsentUrl } from "@/lib/driveClient";
 import type { Role } from "@/lib/workflow";
 import type { Meeting } from "@/lib/googleCalendar";
-import { addNotice, clearNotice, forwardNotice, hideNotice, noticeDone, noticeLater, noticesSeen, noticeToTask, scheduleMeeting, setNoticeRemark } from "./actions";
+import { addNotice, clearNotice, disconnectMyCalendar, forwardNotice, hideNotice, noticeDone, noticeLater, noticesSeen, noticeToTask, scheduleMeeting, setNoticeRemark } from "./actions";
 import { warmTask } from "../taskWarm";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { useFrozen } from "../FrozenTasks";
@@ -436,7 +436,16 @@ export function HomeView({
   // the day's first look: the notices open in a window (NoticesPopup)
   popup?: boolean;
   meetings: Meeting[];
-  calendar: { connected: boolean; error: string | null; clientId: string };
+  calendar: {
+    connected: boolean;
+    error: string | null;
+    clientId: string;
+    // their own Google Calendar beside the company's: whether they can connect
+    // it here (it's really them), the account, what went wrong; why the last
+    // try to connect it failed (Google's word, from the address)
+    mine?: { can: boolean; account: string | null; error: string | null };
+    connectError?: string | null;
+  };
   people: { id: string; name: string }[];
   composer: { projects: Project[]; assignees: { id: string; name: string }[]; kinds: TodoKind[] };
   env: Env;
@@ -932,13 +941,33 @@ function CalendarSection({
   day: string;
   setDay: (d: string) => void;
   meetings: Meeting[];
-  calendar: { connected: boolean; error: string | null; clientId: string };
+  calendar: {
+    connected: boolean;
+    error: string | null;
+    clientId: string;
+    // their own Google Calendar beside the company's: whether they can connect
+    // it here (it's really them), the account, what went wrong; why the last
+    // try to connect it failed (Google's word, from the address)
+    mine?: { can: boolean; account: string | null; error: string | null };
+    connectError?: string | null;
+  };
   collapsed: boolean;
   onCollapse: () => void;
   drag: Drag;
 }) {
   const days = Array.from({ length: 7 }, (_, n) => addDays(monday, n));
   const onDay = meetings.filter((m) => istDay(m.start) === day);
+  const mine = calendar.mine;
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  // to Google's own page, in this window, and back to Home (api/google/callback)
+  const connectMine = () => window.location.assign(myCalendarConsentUrl(calendar.clientId, window.location.origin));
+  async function disconnect() {
+    setBusy(true);
+    await disconnectMyCalendar().catch(() => {});
+    setBusy(false);
+    router.refresh();
+  }
   const arrow = "relative flex size-7 items-center justify-center rounded-full text-muted ring-1 ring-white/[0.08] transition-colors hover:bg-white/[0.06] hover:text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5";
   return (
     <Section
@@ -981,16 +1010,23 @@ function CalendarSection({
         })}
       </div>
       <div className="mt-4 flex flex-col gap-2">
-        {!calendar.connected ? (
+        {!calendar.connected && !mine?.account ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-white/[0.1] px-5 py-5 text-center">
-            <p className="text-xs leading-relaxed text-muted">Connect easeus.media@gmail.com&apos;s Google Calendar to see meetings here.</p>
-            {calendar.clientId && (
-              <button type="button" onClick={() => window.location.assign(calendarConsentUrl(calendar.clientId, window.location.origin))} className={ADD_BUTTON}>
-                <CalendarDays size={14} /> Connect Google Calendar
-              </button>
-            )}
+            <p className="text-xs leading-relaxed text-muted">Connect your Google Calendar to see your meetings here.</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {mine?.can && (
+                <button type="button" onClick={connectMine} className={ADD_BUTTON}>
+                  <CalendarDays size={14} /> Connect my calendar
+                </button>
+              )}
+              {calendar.clientId && (
+                <button type="button" onClick={() => window.location.assign(calendarConsentUrl(calendar.clientId, window.location.origin))} className="text-xs text-muted transition-colors hover:text-foreground">
+                  Connect the company calendar
+                </button>
+              )}
+            </div>
           </div>
-        ) : calendar.error ? (
+        ) : calendar.connected && calendar.error ? (
           <p className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-sm text-rose-200">{calendar.error}</p>
         ) : onDay.length === 0 ? (
           <p className="rounded-2xl bg-white/[0.025] px-4 py-4 text-center text-sm text-muted">No meetings {day === today ? "today" : `on ${WEEKDAY[weekday(day)]} ${shortDay(day)}`}</p>
@@ -1018,6 +1054,34 @@ function CalendarSection({
               </div>
             </div>
           ))
+        )}
+        {/* their own calendar (Ashmit, 2 Dec 2026): connect it here, from
+            whichever Google account they use; or see which one it is */}
+        {calendar.connectError && (
+          <p className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-xs text-rose-200">
+            Your calendar didn&apos;t connect{calendar.connectError === "access_denied" ? ": Google said no. If it said the app is blocked, ask Abhishek to add your email in Google." : `: ${calendar.connectError}`}
+          </p>
+        )}
+        {mine?.error && <p className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-xs text-rose-200">{mine.error}</p>}
+        {mine?.can && (calendar.connected || mine.account !== null) && (
+          <div className="mt-1 flex items-center gap-2 border-t border-white/[0.06] pt-3 text-xs text-muted">
+            {mine.account !== null ? (
+              <>
+                <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
+                <span className="min-w-0 flex-1 truncate">Your calendar{mine.account ? `: ${mine.account}` : ""}</span>
+                <button type="button" onClick={disconnect} disabled={busy} className="shrink-0 transition-colors hover:text-foreground disabled:opacity-50">
+                  Disconnect
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1">See your own meetings here too</span>
+                <button type="button" onClick={connectMine} className={ADD_BUTTON}>
+                  <CalendarDays size={14} /> Connect my calendar
+                </button>
+              </>
+            )}
+          </div>
         )}
       </div>
     </Section>

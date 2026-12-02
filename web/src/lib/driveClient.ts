@@ -47,6 +47,21 @@ export function gmailConsentUrl(clientId: string, origin: string, inbox: "contra
 // easeus.media@gmail.com's calendar: reading its meetings for Home, and
 // adding the ones made there (with a Meet link and invites). Events only,
 // never the calendar's settings or sharing.
+// Someone's own calendar, read only, from whichever Google account they pick
+// (Ashmit, 2 Dec 2026); it lands on their own Home
+export function myCalendarConsentUrl(clientId: string, origin: string) {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri(origin),
+    response_type: "code",
+    access_type: "offline",
+    prompt: "consent select_account",
+    scope: "https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/userinfo.email",
+    state: "my-calendar",
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
+}
+
 export function calendarConsentUrl(clientId: string, origin: string) {
   const params = new URLSearchParams({
     client_id: clientId,

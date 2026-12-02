@@ -1,16 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUserId } from "@/lib/auth";
+import { getRealUserId, getSessionUserId } from "@/lib/auth";
 import { isAbhishekOrAdmin } from "@/lib/actingUser";
 import { DRIVE_SETTINGS, ensureAppFolder, exchangeCode, saveDriveSettings } from "@/lib/drive";
 import { GMAIL_SETTINGS, SALES_GMAIL_SETTINGS } from "@/lib/gmail";
-import { CALENDAR_SETTINGS } from "@/lib/googleCalendar";
+import { CALENDAR_SETTINGS, forgetCalendarToken, myCalendarKeys } from "@/lib/googleCalendar";
 
 // Where Google sends the admin back after they approve the Drive connection.
 // The code in the address is one-time and useless on its own; it's traded
 // here for the lasting connection, which never leaves the server.
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  // anyone's own calendar: theirs alone, back to their Home (lib/googleCalendar)
+  if (url.searchParams.get("state") === "my-calendar") return myCalendar(url);
   const sessionUserId = await getSessionUserId();
   const user = sessionUserId ? await prisma.user.findUnique({ where: { id: sessionUserId } }) : null;
   if (!user || !isAbhishekOrAdmin(user)) return NextResponse.redirect(new URL("/login", url.origin));
@@ -45,5 +47,25 @@ export async function GET(request: Request) {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Couldn't finish connecting.";
     return NextResponse.redirect(new URL(`/integrations?error=${encodeURIComponent(message)}`, url.origin));
+  }
+}
+
+// Someone connecting their own calendar: whoever is really signed in (never
+// the person Level 1 is looking as), saved under their own id
+async function myCalendar(url: URL) {
+  const id = await getRealUserId();
+  if (!id) return NextResponse.redirect(new URL("/login", url.origin));
+  const error = url.searchParams.get("error");
+  const code = url.searchParams.get("code");
+  if (error || !code) return NextResponse.redirect(new URL(`/home?calendarError=${encodeURIComponent(error ?? "no-code")}`, url.origin));
+  try {
+    const { refreshToken, email } = await exchangeCode(code, url.origin);
+    const keys = myCalendarKeys(id);
+    await saveDriveSettings({ [keys.refreshToken]: refreshToken, [keys.account]: email });
+    forgetCalendarToken(id);
+    return NextResponse.redirect(new URL("/home?calendar=connected", url.origin));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Couldn't finish connecting.";
+    return NextResponse.redirect(new URL(`/home?calendarError=${encodeURIComponent(message)}`, url.origin));
   }
 }
