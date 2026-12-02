@@ -152,17 +152,6 @@ async function decide(userId: string, key: string, d: Omit<NoticeDecision, "at">
 
 const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-// A remark of their own on any notice: kept on a saved one, and in their
-// decisions for one Home works out; empty clears it
-export async function noticeRemark(n: { key: string; id?: string }, text: string): Promise<{ error?: string }> {
-  if (n.id) return setNoticeRemark(n.id, text);
-  const me = await getViewer();
-  if (!me || !upper(me)) return { error: "Only Level 1 and Level 2 can add a remark." };
-  await decide(me.id, n.key, { remark: text.trim().slice(0, 1000) || undefined });
-  revalidatePath("/home");
-  return {};
-}
-
 // Later: hidden until that day, then back as new
 export async function noticeLater(key: string, day: string): Promise<{ error?: string }> {
   const me = await getViewer();

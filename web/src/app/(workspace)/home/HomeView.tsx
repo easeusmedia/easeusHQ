@@ -19,7 +19,6 @@ import {
   ListChecks,
   Maximize2,
   MessageSquare,
-  PenLine,
   Plus,
   Receipt,
   StickyNote,
@@ -44,7 +43,7 @@ import { addDays, daysBetween, shortDay, weekday } from "@/lib/editorKpi";
 import { calendarConsentUrl, myCalendarConsentUrl } from "@/lib/driveClient";
 import type { Role } from "@/lib/workflow";
 import type { Meeting } from "@/lib/googleCalendar";
-import { addNotice, clearNotice, disconnectMyCalendar, forwardNotice, hideNotice, noticeDone, noticeLater, noticeRemark, noticesSeen, noticeToTask, scheduleMeeting } from "./actions";
+import { addNotice, clearNotice, disconnectMyCalendar, forwardNotice, hideNotice, noticeDone, noticeLater, noticesSeen, noticeToTask, scheduleMeeting } from "./actions";
 import { warmTask } from "../taskWarm";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { useFrozen } from "../FrozenTasks";
@@ -1230,23 +1229,11 @@ export function NoticesSection({
     window.addEventListener("easeus:undo", reset);
     return () => window.removeEventListener("easeus:undo", reset);
   }, []);
-  // the notice whose remark is being written, or that's being forwarded
-  const [remarking, setRemarking] = useState<string | null>(null);
+  // the notice being forwarded, and the remark it goes with
   const [draft, setDraft] = useState("");
   const [forwarding, setForwarding] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [sent, setSent] = useState<string | null>(null);
-
-  // on any notice (Ashmit, 2 Dec 2026): kept on a saved one, or with their
-  // decisions for one Home works out (home/actions noticeRemark)
-  async function saveRemark(n: Notice) {
-    setBusy(true);
-    const res = await noticeRemark({ key: n.key, id: n.id }, draft).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
-    setBusy(false);
-    if (res.error) return setError(res.error);
-    setRemarking(null);
-    router.refresh();
-  }
 
   async function forward(n: Notice) {
     setBusy(true);
@@ -1297,7 +1284,6 @@ export function NoticesSection({
   const [later, setLater] = useState<string | null>(null);
   const [made, setMade] = useState<string | null>(null);
   const startTask = (n: Notice) => {
-    setRemarking(null);
     setForwarding(null);
     setLater(null);
     setTask({ title: n.taskTitle ?? n.text, who: meId, due: today });
@@ -1392,13 +1378,6 @@ export function NoticesSection({
                   {n.sub && <p className="mt-0.5 text-xs text-muted">{n.sub}</p>}
                   {/* passed on with a remark: the forwarder's words */}
                   {n.forwardRemark && <p className="mt-1 text-xs text-foreground/75">&ldquo;{n.forwardRemark}&rdquo;</p>}
-                  {/* their own remark on it */}
-                  {n.remark && remarking !== n.key && (
-                    <p className="mt-1 flex items-start gap-1.5 text-xs text-foreground/75">
-                      <PenLine size={11} className="mt-[3px] shrink-0 text-muted" />
-                      {n.remark}
-                    </p>
-                  )}
                   {sent === n.key && <p className="fade-in mt-1 text-xs text-emerald-300">Forwarded</p>}
                 </div>
                 {n.href && <ArrowUpRight size={14} className="shrink-0 text-muted transition-colors group-hover:text-foreground" />}
@@ -1426,8 +1405,9 @@ export function NoticesSection({
                     {/* what can be done with it, in a menu at its corner (beside the card's link, not in it) */}
                     <div className="absolute top-2 right-2">
                       {/* everything to do with it, in one place (Ashmit, 2 Dec 2026):
-                          Done, a task, Later, a remark, Forward; no Dismiss */}
-                      <MoreMenu label="Notice options" width={200} height={230}>
+                          Done, a task, Later, Forward with a remark; no Dismiss, and no
+                          remark on its own: a remark goes to someone, with Forward */}
+                      <MoreMenu label="Notice options" width={200} height={190}>
                         {(close) => (
                           <>
                             {acts && (
@@ -1441,17 +1421,12 @@ export function NoticesSection({
                               </button>
                             )}
                             {acts && (
-                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setTasking(null); setRemarking(null); setForwarding(null); setLater(n.key); }}>
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setTasking(null); setForwarding(null); setLater(n.key); }}>
                                 <Clock size={14} className="text-muted" /> Later
                               </button>
                             )}
                             {canForward && (
-                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setForwarding(null); setTasking(null); setLater(null); setDraft(n.remark ?? ""); setRemarking(n.key); }}>
-                                <PenLine size={14} className="text-muted" /> {n.remark ? "Edit remark" : "Add a remark"}
-                              </button>
-                            )}
-                            {canForward && (
-                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setRemarking(null); setTasking(null); setLater(null); setPicked([]); setDraft(n.remark ?? ""); setForwarding(n.key); }}>
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setTasking(null); setLater(null); setPicked([]); setDraft(""); setForwarding(n.key); }}>
                                 <Forward size={14} className="text-muted" /> Forward with a remark
                               </button>
                             )}
@@ -1542,28 +1517,6 @@ export function NoticesSection({
                         </div>
                       </div>
                     )}
-                  </Fold>
-                  {/* a remark of their own, written under it */}
-                  <Fold open={remarking === n.key}>
-                    <div className="mt-1.5 flex items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 py-2.5">
-                      {remarking === n.key && (
-                        <input
-                          autoFocus
-                          value={draft}
-                          disabled={busy}
-                          onChange={(e) => setDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") saveRemark(n);
-                            else if (e.key === "Escape") setRemarking(null);
-                          }}
-                          placeholder="Your remark, then Enter"
-                          className="min-w-0 flex-1 bg-transparent text-sm outline-none! placeholder:text-muted/60"
-                        />
-                      )}
-                      <button type="button" onClick={() => setRemarking(null)} aria-label="Cancel" className="text-muted hover:text-foreground">
-                        <X size={14} />
-                      </button>
-                    </div>
                   </Fold>
                   {/* passed on to whoever's picked */}
                   <Fold open={forwarding === n.key}>
