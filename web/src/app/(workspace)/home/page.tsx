@@ -28,40 +28,47 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // Level 2 their departments, Level 3 their own work. The work in motion
 // down the left; their own tasks, the week's meetings and their notices on
 // the right. ?week= moves the calendar.
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ week?: string; calendarError?: string }> }) {
   const viewer = await getViewer();
   if (!viewer) redirect("/login");
   // Sales alone: its own dashboard is their home (Abhishek, 3 Nov 2026)
   if (!seesClients(viewer)) redirect("/org/sales");
   const full = isFounder(viewer);
   const member = isMember(viewer);
-  const { week } = await searchParams;
+  const { week, calendarError } = await searchParams;
   const now = new Date();
   const today = dayOf(now);
   const monday = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(week ?? "") ? week! : today);
   // their own work and what they've been added to; a Level 2 their departments' too
   const scope = assigneeWhere(viewer);
 
-  // the week's meetings, when the calendar is connected; what went wrong, if it did
-  const week7 = async (): Promise<{ account: string | null; meetings: Meeting[]; error: string | null }> => {
-    const account = await calendarAccount();
+  // the week's meetings, when a calendar is connected; what went wrong, if
+  // it did. `who` null is the company's calendar, else someone's own
+  const week7 = async (who: string | null): Promise<{ account: string | null; meetings: Meeting[]; error: string | null }> => {
+    const account = await calendarAccount(who);
     if (account === null) return { account, meetings: [], error: null };
     try {
-      return { account, meetings: await listMeetings(new Date(`${monday}T00:00:00+05:30`), new Date(`${addDays(monday, 7)}T00:00:00+05:30`)), error: null };
+      return { account, meetings: await listMeetings(new Date(`${monday}T00:00:00+05:30`), new Date(`${addDays(monday, 7)}T00:00:00+05:30`), who), error: null };
     } catch (err) {
       const why = err instanceof Error ? err.message : "";
       // Google's own wording names project numbers and console links; say what it means
       const error = /has not been used|is disabled/i.test(why)
         ? "Google Calendar is switched off for the app's Google project. Turn on the Google Calendar API in Google Cloud, then reload."
         : /invalid_grant|refresh/i.test(why)
-          ? "The Google Calendar connection has expired. Connect it again from Integrations."
+          ? who
+            ? "Your calendar connection has expired. Connect it again below."
+            : "The Google Calendar connection has expired. Connect it again from Integrations."
           : "Google Calendar didn't answer. Try again in a minute.";
       return { account, meetings: [], error };
     }
   };
+  // their own calendar beside the company's (Ashmit, 2 Dec 2026): only when
+  // it's really them, never while Level 1 is looking as someone
+  const myWeek = async () => ((await getRealUserId()) === viewer.id ? { ...(await week7(viewer.id)), real: true } : { account: null, meetings: [], error: null, real: false });
+
 
   // all of it side by side, Google included: nothing here waits on anything else
-  const [tasks, work, users, teams, kinds, calendar, googleApp, mine, extras, , productionLevel3, popupDue, realId, numbers] = await Promise.all([
+  const [tasks, work, users, teams, kinds, calendar, own, googleApp, mine, extras, , productionLevel3, popupDue, realId, numbers] = await Promise.all([
     prisma.task.findMany({
       where: { AND: [LIVE_TASK, scope] },
       include: { assignedTo: { select: PUBLIC_USER_SELECT }, tags: true, project: { include: { client: { select: PUBLIC_CLIENT_SELECT } } }, team: { select: { name: true } }, shares: { where: { userId: viewer.id }, select: { id: true } } },
@@ -75,7 +82,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       where: { holders: { some: { id: viewer.id } }, team: { slug: "production" } },
       select: ROLE_KINDS_SELECT,
     }),
-    week7(),
+    week7(null),
+    myWeek(),
     prisma.appSetting.findUnique({ where: { key: DRIVE_SETTINGS.clientId } }),
     // notices for this person
     prisma.notice.findMany({ where: { OR: [{ forId: viewer.id }, ...(full ? [{ forId: null }] : [])] }, orderBy: { createdAt: "desc" }, take: 40 }),
@@ -197,8 +205,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       notices={notices}
       // not while Level 1 is looking as someone else
       popup={popupDue && realId === viewer.id}
-      meetings={calendar.meetings}
-      calendar={{ connected: calendar.account !== null, error: calendar.error, clientId: googleApp?.value ?? "" }}
+      // the company's meetings and their own, each once (an invite shows on both)
+      meetings={[...calendar.meetings, ...own.meetings.filter((m) => !calendar.meetings.some((c) => c.id === m.id))].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))}
+      calendar={{
+        connected: calendar.account !== null,
+        error: calendar.error,
+        clientId: googleApp?.value ?? "",
+        mine: { can: own.real && !!googleApp?.value, account: own.account, error: own.error },
+        // back from Google without a connection (api/google/callback)
+        connectError: calendarError ? calendarError.slice(0, 200) : null,
+      }}
       people={users.filter((u) => u.employment === "active").map((u) => ({ id: u.id, name: u.name }))}
       composer={{
         projects: work.projects,

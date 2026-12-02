@@ -7,7 +7,7 @@ import { getRealUserId } from "@/lib/auth";
 import { dayOf } from "@/lib/editorKpi";
 import { POPUP_KEY } from "./notices";
 import { isFounder, isLead } from "@/lib/scope";
-import { createMeeting, MEETINGS_TAG } from "@/lib/googleCalendar";
+import { createMeeting, forgetCalendarToken, MEETINGS_TAG, myCalendarKeys } from "@/lib/googleCalendar";
 import { withUndo } from "@/lib/undo";
 
 // A town hall or group meeting, made from Home: into easeus.media@gmail.com's
@@ -131,6 +131,19 @@ export async function forwardNotice(from: { id?: string; text?: string }, userId
       }),
     { label: "Forwarded a notice" },
   );
+  revalidatePath("/home");
+  return {};
+}
+
+// Someone's own calendar off their Home: whoever is really signed in, never
+// the person Level 1 is looking as (lib/googleCalendar)
+export async function disconnectMyCalendar(): Promise<{ error?: string }> {
+  const id = await getRealUserId();
+  if (!id) return { error: "Please sign in again." };
+  const keys = myCalendarKeys(id);
+  await prisma.appSetting.deleteMany({ where: { key: { in: [keys.refreshToken, keys.account] } } });
+  forgetCalendarToken(id);
+  updateTag(MEETINGS_TAG);
   revalidatePath("/home");
   return {};
 }
