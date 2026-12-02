@@ -44,7 +44,7 @@ import { addDays, daysBetween, shortDay, weekday } from "@/lib/editorKpi";
 import { calendarConsentUrl, myCalendarConsentUrl } from "@/lib/driveClient";
 import type { Role } from "@/lib/workflow";
 import type { Meeting } from "@/lib/googleCalendar";
-import { addNotice, clearNotice, disconnectMyCalendar, forwardNotice, hideNotice, noticeDone, noticeLater, noticesSeen, noticeToTask, scheduleMeeting, setNoticeRemark } from "./actions";
+import { addNotice, clearNotice, disconnectMyCalendar, forwardNotice, hideNotice, noticeDone, noticeLater, noticeRemark, noticesSeen, noticeToTask, scheduleMeeting } from "./actions";
 import { warmTask } from "../taskWarm";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { useFrozen } from "../FrozenTasks";
@@ -1237,10 +1237,11 @@ export function NoticesSection({
   const [picked, setPicked] = useState<string[]>([]);
   const [sent, setSent] = useState<string | null>(null);
 
+  // on any notice (Ashmit, 2 Dec 2026): kept on a saved one, or with their
+  // decisions for one Home works out (home/actions noticeRemark)
   async function saveRemark(n: Notice) {
-    if (!n.id) return;
     setBusy(true);
-    const res = await setNoticeRemark(n.id, draft).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
+    const res = await noticeRemark({ key: n.key, id: n.id }, draft).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
     setBusy(false);
     if (res.error) return setError(res.error);
     setRemarking(null);
@@ -1249,7 +1250,7 @@ export function NoticesSection({
 
   async function forward(n: Notice) {
     setBusy(true);
-    const res = await forwardNotice(n.id ? { id: n.id } : { text: n.text }, picked).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
+    const res = await forwardNotice(n.id ? { id: n.id } : { text: n.text }, picked, draft).catch(() => ({ error: "That didn't go through. Check your connection and try again." }));
     setBusy(false);
     if (res.error) return setError(res.error);
     setForwarding(null);
@@ -1323,7 +1324,6 @@ export function NoticesSection({
       ]
     : [];
   const others = assignees.filter((p) => p.id !== meId);
-  const ACT = "flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted ring-1 ring-white/[0.07] transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50";
   const CHIP = "chip flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs";
 
   async function add() {
@@ -1425,59 +1425,61 @@ export function NoticesSection({
                     {card}
                     {/* what can be done with it, in a menu at its corner (beside the card's link, not in it) */}
                     <div className="absolute top-2 right-2">
-                      <MoreMenu label="Notice options" width={180} height={130}>
+                      {/* everything to do with it, in one place (Ashmit, 2 Dec 2026):
+                          Done, a task, Later, a remark, Forward; no Dismiss */}
+                      <MoreMenu label="Notice options" width={200} height={230}>
                         {(close) => (
                           <>
-                            {canForward && n.id && (
-                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setForwarding(null); setDraft(n.remark ?? ""); setRemarking(n.key); }}>
+                            {acts && (
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); done(n); }}>
+                                <Check size={14} className="text-muted" /> {n.doneLabel ?? "Done"}
+                              </button>
+                            )}
+                            {acts && canForward && !n.task && (
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); startTask(n); }}>
+                                <Plus size={14} className="text-muted" /> Make a task
+                              </button>
+                            )}
+                            {acts && (
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setTasking(null); setRemarking(null); setForwarding(null); setLater(n.key); }}>
+                                <Clock size={14} className="text-muted" /> Later
+                              </button>
+                            )}
+                            {canForward && (
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setForwarding(null); setTasking(null); setLater(null); setDraft(n.remark ?? ""); setRemarking(n.key); }}>
                                 <PenLine size={14} className="text-muted" /> {n.remark ? "Edit remark" : "Add a remark"}
                               </button>
                             )}
                             {canForward && (
-                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setRemarking(null); setPicked([]); setForwarding(n.key); }}>
-                                <Forward size={14} className="text-muted" /> Forward
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); setRemarking(null); setTasking(null); setLater(null); setPicked([]); setDraft(n.remark ?? ""); setForwarding(n.key); }}>
+                                <Forward size={14} className="text-muted" /> Forward with a remark
                               </button>
                             )}
-                            <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); clear(n); }}>
-                              <X size={14} className="text-muted" /> Dismiss
-                            </button>
+                            {/* Sales' home, without Done, Task and Later: clearing stays */}
+                            {!acts && (
+                              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { close(); clear(n); }}>
+                                <Check size={14} className="text-muted" /> Done
+                              </button>
+                            )}
                           </>
                         )}
                       </MoreMenu>
                     </div>
                   </div>
-                  {/* what to do with it (Ashmit, 2 Dec 2026): Done, make it a task,
-                      or Later; the rest in its ⋯ menu */}
-                  {acts && <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-1">
-                    {n.task && (
-                      <span className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs ${n.task.late ? "bg-rose-400/15 text-rose-300" : "bg-white/[0.05] text-foreground/80"}`}>
-                        <ListChecks size={12} />
-                        Task: {n.task.who}
-                        {n.task.due && ` · due ${n.task.due === today ? "today" : shortDay(n.task.due)}`}
-                        {n.task.late && " · late"}
-                      </span>
-                    )}
-                    <button type="button" onClick={() => done(n)} className={ACT}>
-                      <Check size={13} /> {n.doneLabel ?? "Done"}
-                    </button>
-                    {canForward && !n.task && (
-                      <button type="button" onClick={() => (tasking === n.key ? setTasking(null) : startTask(n))} aria-expanded={tasking === n.key} className={ACT}>
-                        <Plus size={13} /> Task
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTasking(null);
-                        setLater(later === n.key ? null : n.key);
-                      }}
-                      aria-expanded={later === n.key}
-                      className={ACT}
-                    >
-                      <Clock size={13} /> Later
-                    </button>
-                    {made === n.key && <span className="fade-in text-xs text-emerald-300">Task made</span>}
-                  </div>}
+                  {/* made into a task: who has it, and when it's due (red once late) */}
+                  {acts && (n.task || made === n.key) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-1">
+                      {n.task && (
+                        <span className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs ${n.task.late ? "bg-rose-400/15 text-rose-300" : "bg-white/[0.05] text-foreground/80"}`}>
+                          <ListChecks size={12} />
+                          Task: {n.task.who}
+                          {n.task.due && ` · due ${n.task.due === today ? "today" : shortDay(n.task.due)}`}
+                          {n.task.late && " · late"}
+                        </span>
+                      )}
+                      {made === n.key && <span className="fade-in text-xs text-emerald-300">Task made</span>}
+                    </div>
+                  )}
                   {/* Later: when it should come back */}
                   <Fold open={later === n.key}>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-2.5">
@@ -1566,6 +1568,18 @@ export function NoticesSection({
                   {/* passed on to whoever's picked */}
                   <Fold open={forwarding === n.key}>
                     <div className="mt-1.5 flex flex-col gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-3">
+                      {/* what they should do with it: sent with it */}
+                      {forwarding === n.key && (
+                        <input
+                          autoFocus
+                          value={draft}
+                          disabled={busy}
+                          onChange={(e) => setDraft(e.target.value)}
+                          onKeyDown={(e) => e.key === "Escape" && setForwarding(null)}
+                          placeholder="Your remark: what they should do with it"
+                          className="w-full rounded-xl bg-white/[0.04] px-3 py-2 text-sm ring-1 ring-white/[0.08] outline-none! placeholder:text-muted/60 focus:ring-white/[0.18]"
+                        />
+                      )}
                       <div className="flex flex-wrap gap-1.5">
                         {people.map((p) => {
                           const on = picked.includes(p.id);

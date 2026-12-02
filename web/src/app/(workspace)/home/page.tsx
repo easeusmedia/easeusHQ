@@ -200,7 +200,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       const key = NOTICE_STATE_KEY(viewer.id);
       const row = await prisma.appSetting.findUnique({ where: { key } });
       const next = readNoticeState(row?.value);
-      for (const k of back) delete next[k];
+      // only the Later goes: a remark or task on it stays
+      for (const k of back) if (next[k]) delete next[k].later;
       await prisma.appSetting.update({ where: { key }, data: { value: JSON.stringify(next) } }).catch(() => {});
     });
   }

@@ -108,7 +108,9 @@ export async function setNoticeRemark(id: string, text: string): Promise<{ error
 // who forwarded it and with the forwarder's remark, if they wrote one. A
 // notice the app works out (contracts waiting, an invoice due) goes as its
 // words.
-export async function forwardNotice(from: { id?: string; text?: string }, userIds: string[]): Promise<{ error?: string }> {
+// remark: what they write as they forward it (Ashmit, 2 Dec 2026), else
+// the remark already on it
+export async function forwardNotice(from: { id?: string; text?: string }, userIds: string[], remark?: string): Promise<{ error?: string }> {
   const me = await getViewer();
   if (!me || !upper(me)) return { error: "Only Level 1 and Level 2 can forward a notice." };
   const to = await prisma.user.findMany({ where: { id: { in: userIds, not: me.id }, employment: { not: "former" } }, select: { id: true } });
@@ -129,7 +131,7 @@ export async function forwardNotice(from: { id?: string; text?: string }, userId
           taskId: original?.taskId ?? null,
           workTaskId: original?.workTaskId ?? null,
           forwardedBy: me.name,
-          forwardRemark: original?.remark ?? null,
+          forwardRemark: remark?.trim().slice(0, 1000) || original?.remark || null,
         })),
       }),
     { label: "Forwarded a notice" },
@@ -149,6 +151,17 @@ async function decide(userId: string, key: string, d: Omit<NoticeDecision, "at">
 }
 
 const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+// A remark of their own on any notice: kept on a saved one, and in their
+// decisions for one Home works out; empty clears it
+export async function noticeRemark(n: { key: string; id?: string }, text: string): Promise<{ error?: string }> {
+  if (n.id) return setNoticeRemark(n.id, text);
+  const me = await getViewer();
+  if (!me || !upper(me)) return { error: "Only Level 1 and Level 2 can add a remark." };
+  await decide(me.id, n.key, { remark: text.trim().slice(0, 1000) || undefined });
+  revalidatePath("/home");
+  return {};
+}
 
 // Later: hidden until that day, then back as new
 export async function noticeLater(key: string, day: string): Promise<{ error?: string }> {
