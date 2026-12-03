@@ -713,6 +713,9 @@ test("no lead goes into Ready to reach out or on from it until every message is 
   for (const to of ["s2", "s3", "s4", "s5"]) assert.equal(needsApprovals(st, to), true);
   assert.equal(needsApprovals(st, "s6"), false);
   assert.equal(needsApprovals([{ id: "a", name: "Dead" }], "a"), false);
+  // back from the Replied row into the days: only the reason
+  assert.equal(needsApprovals(st, "s4", "s5"), false);
+  assert.equal(needsApprovals(st, "s4", "s3"), true);
 });
 
 test("each person on a lead has their own copy of a message; the lead's copy stands for the rest", () => {

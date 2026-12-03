@@ -842,10 +842,14 @@ export function approvalsMissing(
 // Whether a move waits on every message being approved (Abhishek, 9 Nov
 // 2026: no lead goes on until all its messages are): into Ready to reach out
 // or any stage after it, day to day and Replied too; not Dead, nor the
-// stages before Ready
-export function needsApprovals(stages: Pick<StageData, "id" | "name">[], toId: string): boolean {
+// stages before Ready. From the Replied row back into In process, only the
+// reason (Abhishek, 3 Dec 2026: it's going back, not on).
+export function needsApprovals(stages: Pick<StageData, "id" | "name">[], toId: string, fromId?: string): boolean {
   const start = outreachStart(stages);
   const to = stages.findIndex((s) => s.id === toId);
+  const sections = stageSections(stages);
+  const from = fromId ? stages.findIndex((s) => s.id === fromId) : -1;
+  if (from >= 0 && sections?.[from] === "replied" && sections[to] === "process") return false;
   return start >= 0 && to >= start && !isDead(stages[to].name);
 }
 // Everything it still needs before Ready to reach out, one line each, in day
