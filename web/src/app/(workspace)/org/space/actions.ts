@@ -973,7 +973,7 @@ export async function moveLead(id: string, toStageId: string, sortOrder: number,
     const stages = await prisma.boardStage.findMany({ where: { boardId: lead.boardId }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } });
     const to = stages.find((s) => s.id === toStageId);
     if (!to) return { error: "That stage no longer exists. Refresh and try again." };
-    if (needsApprovals(stages, toStageId)) {
+    if (needsApprovals(stages, toStageId, lead.stageId)) {
       const [full, messages, fields] = await Promise.all([
         prisma.lead.findUnique({ where: { id }, select: { picks: true, approvals: true, vars: true, drafts: true, openers: true, createdAt: true } }),
         prisma.stageMessage.findMany({ where: { stage: { boardId: lead.boardId } }, select: { id: true, stageId: true, name: true, channel: true, subject: true, body: true }, orderBy: [{ stage: { sortOrder: "asc" } }, { sortOrder: "asc" }] }),
