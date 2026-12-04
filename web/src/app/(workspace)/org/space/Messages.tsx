@@ -4,7 +4,7 @@ import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } fr
 import { useRouter } from "next/navigation";
 import { Braces, Check, ChevronRight, Copy, LayoutTemplate, Library, Mail, MessageSquare, Pencil, Plus, Reply, RotateCcw, Search, Trash2, UserCheck, X } from "lucide-react";
 import { chosenFor, dayOf, fillParts, fillText, readEdit, forContact, hasChannel, leadPeople, leadVars, LINKEDIN_LIMIT, MARKED, MESSAGE_CHANNELS, messageGroups, NO_CONTACT, draftKey, openerIndex, openerOf, optionLabel, shownDraftKey, PLATFORM_NAME, preparedFor, requestDay, sequenceTabs, toneOf, variablesIn, type BoardData, type Contact, type Draft, type LeadData, type Marked, type MarkChange, type Approval, type MessageData, type Prepared, type SentData, type SequenceTab, type StageData, approvalIn, approvalKey, approvalKeys, openerOwn, chosenAll, dayLeft, emptyFills, listed, nameKey, varsFor, wordingOf, dayOff, sendKey, sendsOn, versionOf, stageVersions, misfitsOpens, isParts, isReplied, isParked, AFTER, replyKeys, replyCount } from "@/lib/space";
-import { setSendOn, approveMessage, createMessage, deleteMessage, pickMessage, pickOpener, renameStage, setLeadDraft, setLeadValue, setLeadVar, setLeadAfter, setSentFrom, updateMessage } from "./actions";
+import { setSendOn, approveMessage, approveMessages, createMessage, deleteMessage, pickMessage, pickOpener, renameStage, setLeadDraft, setLeadValue, setLeadVar, setLeadAfter, setSentFrom, updateMessage } from "./actions";
 import { EditableName } from "../../EditableName";
 import { ReasonDialog } from "./ReasonDialog";
 import { EmailStatus } from "./LeadCard";
@@ -331,6 +331,25 @@ export function Messages({
   };
   // "fill in Link, approve Email 1"
   const todo = (fill: string[], approve: string[]) => [fill.length ? `fill in ${listed(fill)}` : "", approve.length ? `approve ${approve.join(", ")}` : ""].filter(Boolean).join(", ");
+  // Approve all (Abhishek, 4 Dec 2026): every message still waiting, on every
+  // day (or Replied row step) the window shows, for everyone on the lead, as
+  // a move into the next stage checks them (dayLeft). Once its wording has loaded.
+  const toApprove = merged ? [...new Set(people.flatMap((c) => tabs.flatMap((x) => dayLeft(x.messages, x.key, state, wording, c, opens).approve.map((m) => keyOf(m.id, c)))))] : [];
+  const [approvingAll, setApprovingAll] = useState(false);
+  async function approveAll() {
+    if (!toApprove.length || approvingAll) return;
+    const keys = toApprove;
+    setError(null);
+    setApprovingAll(true);
+    setApproved((a) => ({ ...a, ...Object.fromEntries(keys.map((k) => [k, { by: "You", at: new Date().toISOString() }])) }));
+    const res = await approveMessages(lead.id, keys).catch(() => ({ error: OFFLINE }));
+    setApprovingAll(false);
+    if (res.error) {
+      setApproved((a) => ({ ...a, ...Object.fromEntries(keys.map((k) => [k, null])) }));
+      return setError(res.error);
+    }
+    onSaved();
+  }
   const dayApproved = (x: SequenceTab) => {
     const p = dayProgress(x);
     return p.due > 0 && p.done === p.due;
@@ -771,6 +790,22 @@ export function Messages({
             </div>
           )}
           </div>
+          {tabs.length > 0 && (
+            <footer className="flex shrink-0 items-center justify-end border-t border-white/[0.06] px-5 py-3 text-xs">
+              <button
+                type="button"
+                onClick={approveAll}
+                disabled={!toApprove.length || approvingAll}
+                title={toApprove.length ? `Approve ${toApprove.length === 1 ? "the 1 message" : `all ${toApprove.length} messages`} still waiting` : "Every message is approved"}
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition-colors disabled:cursor-default ${
+                  merged && !toApprove.length ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-300" : "border-white/[0.12] bg-white/[0.04] text-foreground hover:bg-white/[0.08] disabled:opacity-50 disabled:hover:bg-white/[0.04]"
+                }`}
+              >
+                <Check size={13} />
+                {merged && !toApprove.length ? "All approved" : "Approve all"}
+              </button>
+            </footer>
+          )}
         </section>
       </div>
       <MessageLibrary

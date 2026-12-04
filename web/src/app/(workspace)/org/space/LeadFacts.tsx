@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { AlertTriangle, ArrowUpRight, CalendarDays, Check, CircleChevronDown, Copy, Eye, Globe, Hash, Link2, Mail, MapPin, Mic, Pencil, Phone, Pin, Plus, Quote, SquareCheck, Tags, Trash2, Type, Users, X, type LucideIcon } from "lucide-react";
 import { handleOf, isFilled, linkName, pagePinned, pagePlatform, sameUrl, type ChannelKind, type Contact, type FieldData, type FieldKind, type LinkValue, type PagePlatform } from "@/lib/space";
 import type { ChannelStats } from "@/lib/channelStats";
@@ -78,17 +78,19 @@ const named = (f: FieldData, re: RegExp) => re.test(f.name.trim());
 const tagNames = (f: FieldData, v: unknown) => (Array.isArray(v) ? (v as string[]).flatMap((id) => f.options.filter((o) => o.id === id).map((o) => o.name)) : []);
 
 // a section's small heading, with Edit (Done while editing) at its right
-function Head({ title, editing, onEdit }: { title: string; editing?: boolean; onEdit?: () => void }) {
+// form: while editing, Done saves that form (the contact's: Abhishek, 4 Dec
+// 2026, an email taken off and Done pressed was never saved)
+function Head({ title, editing, onEdit, form }: { title: string; editing?: boolean; onEdit?: () => void; form?: string }) {
   return (
     <div className="mb-3 flex items-center gap-2">
       <p className={LABEL}>{title}</p>
-      {onEdit && <EditButton editing={editing} onEdit={onEdit} label={`Edit ${title.toLowerCase()}`} />}
+      {onEdit && <EditButton editing={editing} onEdit={onEdit} label={`Edit ${title.toLowerCase()}`} form={editing ? form : undefined} />}
     </div>
   );
 }
-function EditButton({ editing, onEdit, label }: { editing?: boolean; onEdit: () => void; label: string }) {
+function EditButton({ editing, onEdit, label, form }: { editing?: boolean; onEdit: () => void; label: string; form?: string }) {
   return (
-    <button type="button" onClick={onEdit} aria-pressed={!!editing} aria-label={editing ? "Done" : label} className="ml-auto flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted transition-colors hover:bg-white/[0.06] hover:text-foreground">
+    <button type={form ? "submit" : "button"} form={form} onClick={form ? undefined : onEdit} aria-pressed={!!editing} aria-label={editing ? "Done" : label} className="ml-auto flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted transition-colors hover:bg-white/[0.06] hover:text-foreground">
       {editing ? <Check size={12} /> : <Pencil size={11} />}
       {editing ? "Done" : "Edit"}
     </button>
@@ -197,6 +199,7 @@ export function LeadProfile({
   const face = faces.find(([p]) => p === "youtube") ?? faces[0] ?? (stats?.avatar ? ([stats.platform, stats.avatar] as [string, string]) : undefined);
   const SECTION = "px-5 py-5";
   const editingWho = !!who && editing === who.id;
+  const contactForm = useId();
 
   return (
     <div className="flex flex-col divide-y divide-white/[0.06]">
@@ -257,10 +260,11 @@ export function LeadProfile({
       ) : (
         who && (
           <section className={SECTION}>
-            <Head title="Contact" editing={editingWho} onEdit={() => setEditing(editingWho ? null : who.id)} />
+            <Head title="Contact" editing={editingWho} onEdit={() => setEditing(editingWho ? null : who.id)} form={contactForm} />
             {editingWho ? (
               <ContactForm
                 key={who.id}
+                id={contactForm}
                 initial={who}
                 onSave={async (c) => {
                   if (await onSavePerson(c)) setEditing(null);
@@ -657,7 +661,8 @@ const HANDLE_KINDS: { kind: ChannelKind; label: string; hint: string }[] = [
   { kind: "other", label: "Website", hint: "their site" },
   { kind: "phone", label: "Phone", hint: "+44 …" },
 ];
-export function ContactForm({ initial, onSave, onCancel, onRemove }: { initial: Contact | null; onSave: (c: Contact) => unknown; onCancel: () => void; onRemove?: () => void }) {
+// id: its form's, for a Done outside it to save it too
+export function ContactForm({ id, initial, onSave, onCancel, onRemove }: { id?: string; initial: Contact | null; onSave: (c: Contact) => unknown; onCancel: () => void; onRemove?: () => void }) {
   const channels = initial?.channels ?? [];
   const firstOf = (kind: ChannelKind) => channels.find((c) => c.kind === kind && c.value.trim());
   const [name, setName] = useState(initial?.name ?? "");
@@ -669,17 +674,30 @@ export function ContactForm({ initial, onSave, onCancel, onRemove }: { initial: 
   const [busy, setBusy] = useState(false);
   const filled = !!(name.trim() || role.trim() || emails.trim() || Object.values(handles).some((v) => v.trim()) || more.length);
   async function save() {
+    if (busy) return;
     const next = [
       ...emails.split(/[\n,;]+/).map((e) => e.trim()).filter(Boolean).map((value) => ({ kind: "email" as ChannelKind, value })),
       ...HANDLE_KINDS.filter((h) => handles[h.kind]?.trim()).map((h) => ({ kind: h.kind, value: handles[h.kind].trim() })),
       ...more,
     ];
+    // a new one with nothing in it isn't added
+    if (!filled && !initial) return;
+    // nothing changed (or all of it cleared: the bin removes a person): just close
+    const same = (list: Contact["channels"]) => JSON.stringify(list.filter((c) => c.value.trim()).map((c) => `${c.kind}:${c.value.trim()}`).sort());
+    if (initial && (!filled || (name.trim() === initial.name && role.trim() === initial.role && same(next) === same(initial.channels)))) return onCancel();
     setBusy(true);
     await onSave({ id: initial?.id ?? crypto.randomUUID(), name: name.trim(), role: role.trim(), channels: next });
     setBusy(false);
   }
   return (
-    <div className="fade-in flex flex-col gap-3">
+    <form
+      id={id}
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+      className="fade-in flex flex-col gap-3"
+    >
       <div className="grid grid-cols-2 gap-2">
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Name" className={FORM_INPUT} />
         <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="Role (optional)" aria-label="Role" className={FORM_INPUT} />
@@ -713,12 +731,12 @@ export function ContactForm({ initial, onSave, onCancel, onRemove }: { initial: 
           <button type="button" onClick={onCancel} className="btn btn-sm btn-ghost">
             Cancel
           </button>
-          <button type="button" onClick={save} disabled={!filled || busy} className="btn btn-sm btn-glow">
+          <button type="submit" disabled={!filled || busy} className="btn btn-sm btn-glow">
             {busy ? "Saving…" : initial ? "Save" : "Add contact"}
           </button>
         </span>
       </div>
-    </div>
+    </form>
   );
 }
 
