@@ -34,9 +34,13 @@ async function linkOne(id: string, delivering: boolean, oldLink: string | null, 
       tags: { select: { name: true } },
       project: { select: { name: true } },
       deliverable: { select: { id: true, link: true } },
+      revisionOfId: true,
     },
   });
   if (!task) return;
+  // a revision (lib/clientChangesCheck reviseTask) keeps the file it was
+  // handed, under its own name ("… Revised"), and takes no other
+  const revision = !!task.revisionOfId;
   // production work only: internal work and to-dos are never a deliverable
   const types = task.internal || task.workflow === "todo" ? [] : typesOf(task.tags.map((t) => t.name), task.originalTitle ?? task.title);
   const rows = await prisma.projectAsset.findMany({
@@ -44,7 +48,7 @@ async function linkOne(id: string, delivering: boolean, oldLink: string | null, 
     select: { id: true, name: true, contentType: true, dueDate: true, sortOrder: true, taskId: true, link: true },
   });
   const slots = rows.map((r) => ({ ...r, due: r.dueDate?.toISOString().slice(0, 10) ?? null }));
-  const slot = types.length ? pickSlot({ id, title: task.title, types, driveLink: task.driveLink }, slots) : null;
+  const slot = revision ? (slots.find((s) => s.id === task.deliverable?.id) ?? null) : types.length ? pickSlot({ id, title: task.title, types, driveLink: task.driveLink }, slots) : null;
   const delivered = task.status === "delivered_and_uploaded" && !!task.driveLink;
 
   // one it no longer fits (moved project, other kind, now internal): let it
@@ -67,7 +71,9 @@ async function linkOne(id: string, delivering: boolean, oldLink: string | null, 
       data: { taskId: id, ...(fill ? { link: task.driveLink, ...(finalLink(slot.link) ? {} : { deliveredAt: new Date() }) } : clear ? { link: null, deliveredAt: null } : {}) },
     });
     if (!count && retry) return linkOne(id, delivering, oldLink, false);
-    if (count) await takeName(id, task, slot.name);
+    if (count && !revision) await takeName(id, task, slot.name);
+  } else if (revision) {
+    return;
   } else if (types.length && rows.length && task.project.name) {
     // a project laid out in placeholders, with none of its kind left: one
     // more, as soon as the task is made (Abhishek, 27 Oct 2026; it used to

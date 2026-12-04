@@ -214,6 +214,8 @@ export type FrameioComment = {
   byEmail: string | null;
   // which cut of the video it was left on, 1 being the first
   version: number;
+  // left on the video's newest cut
+  latest: boolean;
   // when someone ticked it done in Frame.io (our editors tick what they've
   // fixed); null while it's open
   completedAt: string | null;
@@ -239,6 +241,7 @@ export async function shareComments(shareId: string): Promise<FrameioComment[]> 
       .sort((x, y) => (x.created_at ?? "").localeCompare(y.created_at ?? ""))
       .map((v, i) => ({ v, version: i + 1 }))
       .filter(({ v }) => (v.type ?? "file") === "file")
+      .map((cut, i, all) => ({ ...cut, latest: i === all.length - 1 }))
   );
   const lists = await Promise.all(cuts.map(({ v }) => api(`/accounts/${accountId}/files/${v.id}/comments?include=owner`)));
   return lists.flatMap((body, i) =>
@@ -251,6 +254,7 @@ export async function shareComments(shareId: string): Promise<FrameioComment[]> 
         by: c.owner?.name ?? null,
         byEmail: c.owner?.email ?? null,
         version: cuts[i].version,
+        latest: cuts[i].latest,
         completedAt: c.completed_at ?? null,
         accountId,
         fileId: cuts[i].v.id,

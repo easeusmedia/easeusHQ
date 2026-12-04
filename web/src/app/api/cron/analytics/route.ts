@@ -3,6 +3,7 @@ import { collect, dailySync } from "@/lib/contentSync";
 import { trackContracts } from "@/app/(workspace)/contracts/tracking";
 import ffmpegPath from "ffmpeg-static";
 import { syncFrameioFeedback } from "@/lib/frameioFeedback";
+import { checkClientChanges } from "@/lib/clientChangesCheck";
 import { clearOldSnapshots } from "@/lib/snapshots";
 import { sweepOverdue } from "@/lib/taskTrack";
 import { syncSalesInbox } from "@/lib/mailSync";
@@ -32,6 +33,8 @@ export async function GET(request: Request) {
   // comments into the editors' feedback log, sorted by keywords, with
   // snapshots
   await syncFrameioFeedback(ffmpegPath).catch(() => {});
+  // the client's changes on work with them, as Home checks them through the day (lib/clientChangesCheck)
+  await checkClientChanges().catch(() => []);
   // feedback snapshots older than four months go; their text stays
   await clearOldSnapshots().catch(() => {});
   // tasks past their completion date: a strike each, and notices (lib/overdue.ts)

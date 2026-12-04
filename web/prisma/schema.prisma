@@ -686,6 +686,14 @@ model Task {
   shares      TaskShare[]
   dateChanges TaskDateChange[]
 
+  // the task this one revises (Abhishek, 4 Dec 2026): made when the client
+  // asks for changes on work sent for their approval, which then counts as
+  // done and leaves the boards; it takes over that one's file and Frame.io
+  // link (lib/clientChangesCheck reviseTask). One revision each.
+  revisionOf   Task?   @relation("Revisions", fields: [revisionOfId], references: [id], onDelete: SetNull)
+  revisionOfId String? @unique
+  revisedAs    Task?   @relation("Revisions")
+
   // True when *this app* created the Notion page, rather than the row having
   // been pulled in from Notion. It decides which side wins on sync: a task
   // born here pushes its status and links up; a task born in Notion keeps

@@ -19,6 +19,13 @@ import { VIDEO_SCORING_KEY, withVideoScoringDefaults } from "./videoScore";
 // Nothing here writes to Frame.io.
 
 export const FEEDBACK_SYNCED = "frameio.feedbackSyncedAt";
+
+// our own reviewers: anyone with an account here, or on the agency's own login
+export function ourComment(userEmails: string[]) {
+  const emails = new Set(userEmails.map((e) => e.toLowerCase()));
+  return (c: Pick<FrameioComment, "by" | "byEmail">) =>
+    (!!c.byEmail && (emails.has(c.byEmail.toLowerCase()) || c.byEmail.toLowerCase().endsWith("@easeus.media"))) || /easeus/i.test(c.by ?? "");
+}
 // review links on work that moved in the last this-many days
 const WINDOW_DAYS = 60;
 const BATCH = 40;
@@ -121,10 +128,7 @@ export async function syncFrameioFeedback(ffmpegPath: string | null = null): Pro
     const to = parseStageChange(l.action)?.to;
     if (to && WITH_CLIENT.includes(to) && !withClient.has(l.entityId)) withClient.set(l.entityId, l.createdAt);
   }
-  // our own reviewers: anyone with an account here, or on the agency's own login
-  const emails = new Set(ours.map((u) => u.email.toLowerCase()));
-  const isOurs = (c: FrameioComment) =>
-    (!!c.byEmail && (emails.has(c.byEmail.toLowerCase()) || c.byEmail.toLowerCase().endsWith("@easeus.media"))) || /easeus/i.test(c.by ?? "");
+  const isOurs = ourComment(ours.map((u) => u.email));
 
   // a few review links at a time: quick, without leaning on Frame.io
   const found: Found[] = [];

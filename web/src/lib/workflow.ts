@@ -71,13 +71,15 @@ export const PART_DONE: TaskStatus[] = ["final_export_ready", "delivered_and_upl
 export const IN_PROGRESS: TaskStatus[] = ACTIVE_STATUSES.filter((s) => !PART_DONE.includes(s));
 // Done on someone's own list (Home, My tasks): their part done, or sent to
 // the client for approval (Abhishek, 4 Dec 2026: "it should mark as
-// complete"). The client's changes bring it back as Revision requested.
+// complete"). The client's changes make a new task that revises it.
 export const OWN_DONE: TaskStatus[] = ["sent_for_client_approval", ...PART_DONE];
 
 // Live work, wherever it's listed: not shipped, and for a current client. A
 // client put on hold takes its unfinished tasks off every board and profile
 // with it. Someone's own work with no project is always theirs to finish.
-export const LIVE_TASK = { status: { in: ACTIVE_STATUSES }, project: { client: { status: "current" } } };
+// One revised for the client's changes is done, its revision live in its place
+// (lib/clientChangesCheck reviseTask).
+export const LIVE_TASK = { status: { in: ACTIVE_STATUSES }, revisedAs: { is: null }, project: { client: { status: "current" } } };
 export const LIVE_WORK_TASK = {
   status: { not: "done" as const },
   OR: [{ projectId: null }, { project: { client: { status: "current" } } }],
