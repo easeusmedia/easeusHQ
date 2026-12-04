@@ -315,8 +315,9 @@ export async function tickTask(taskId: string, driveLink?: string): Promise<Task
 }
 
 // the tick on one only sent to the client so far (Abhishek, 28 Nov 2026):
-// Sent for client approval with its Frame.io link, left on their list to be
-// ticked again, with the Drive link, once it's delivered
+// Sent for client approval with its Frame.io link, done on their own list
+// (4 Dec 2026, lib/workflow OWN_DONE) until the client's changes bring it
+// back as Revision requested
 export async function tickToClient(taskId: string, frameioLink: string): Promise<TaskFormState> {
   return tick(taskId, "sent_for_client_approval", { frameioLink });
 }

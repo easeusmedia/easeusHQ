@@ -46,13 +46,15 @@ export const indiaDay = day;
 export function dueState(
   dueDate: Date | string | null,
   handedOffAt: Date | string | null,
-  now: Date = new Date()
+  now: Date = new Date(),
+  // when it was made: in its 3 PM grace a passed date is still today's (lib/overdue graceCutoff)
+  createdAt: Date | string | null = null
 ): DueState | null {
   if (!dueDate) return null;
   const due = day(dueDate);
   if (handedOffAt) return day(handedOffAt) <= due ? "met" : "late";
   const today = day(now);
-  if (today > due) return "overdue";
+  if (today > due) return createdAt && new Date(createdAt) >= graceCutoff(now) ? "today" : "overdue";
   return today === due ? "today" : "upcoming";
 }
 

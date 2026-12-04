@@ -69,6 +69,10 @@ export const PART_DONE: TaskStatus[] = ["final_export_ready", "delivered_and_upl
 // Every "active" or "open tasks" count uses this, so work waiting at Final
 // export ready never reads as active (Abhishek, 20 Nov 2026)
 export const IN_PROGRESS: TaskStatus[] = ACTIVE_STATUSES.filter((s) => !PART_DONE.includes(s));
+// Done on someone's own list (Home, My tasks): their part done, or sent to
+// the client for approval (Abhishek, 4 Dec 2026: "it should mark as
+// complete"). The client's changes bring it back as Revision requested.
+export const OWN_DONE: TaskStatus[] = ["sent_for_client_approval", ...PART_DONE];
 
 // Live work, wherever it's listed: not shipped, and for a current client. A
 // client put on hold takes its unfinished tasks off every board and profile

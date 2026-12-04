@@ -427,7 +427,7 @@ export const TaskDetailsDialog = forwardRef<{ open: () => void }, {
                     )}
                     {task.dueDate && (
                       <span className="ml-auto">
-                        <DueDate date={task.dueDate} handedOffAt={task.handedOffAt} />
+                        <DueDate date={task.dueDate} handedOffAt={task.handedOffAt} createdAt={task.createdAt} />
                       </span>
                     )}
                   </div>

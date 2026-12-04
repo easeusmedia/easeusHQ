@@ -11,6 +11,10 @@ test("before the day, on the day, after it — while it hasn't reached the clien
   assert.equal(dueState(DUE, null, ist("2026-09-24")), "upcoming");
   assert.equal(dueState(DUE, null, ist("2026-09-26")), "today");
   assert.equal(dueState(DUE, null, ist("2026-09-27")), "overdue");
+  // made the evening of the day: in its grace until 3 PM the next day
+  const made = new Date("2026-09-26T13:30:00Z");
+  assert.equal(dueState(DUE, null, new Date("2026-09-27T05:30:00Z"), made), "today");
+  assert.equal(dueState(DUE, null, new Date("2026-09-27T10:00:00Z"), made), "overdue");
 });
 
 test("once it's reached the client, the deadline is met — whatever happens next", () => {
