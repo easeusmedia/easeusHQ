@@ -116,8 +116,8 @@ export async function checkClientChanges(): Promise<string[]> {
   const seen = new Map(seenRows.map((r) => [r.key, JSON.parse(r.value) as string[]]));
 
   async function check(t: (typeof tasks)[number]): Promise<boolean> {
-    // since it first reached the client (its handoff, set once)
-    const withClient = t.handedOffAt ?? firstSent.get(t.id);
+    // since it first reached the client (else its handoff, set once)
+    const withClient = firstSent.get(t.id) ?? t.handedOffAt;
     const by = sentBy.get(t.id) ?? t.assignedToId ?? t.createdById;
     const share = withClient && by ? await shareIdFrom(t.frameioLink!) : null;
     if (!withClient || !by || !share) return false;

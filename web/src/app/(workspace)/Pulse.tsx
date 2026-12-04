@@ -1,20 +1,21 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { emitPulse, type PulseData } from "./pulseStore";
+import { showsChange } from "./liveScope";
 
 // Keeps an open tab current.
 //
 // Live: every write to a table the pages show sends a "changed" signal over
 // Supabase Realtime (scripts/realtime.ts), and the page refreshes a moment
-// after hearing one: a change made anywhere shows everywhere within about a
-// second. A burst (a Notion sync) refreshes at most once every so often,
+// after hearing one, if it shows that table (liveScope): a change made
+// anywhere shows everywhere it matters within about a second. A burst (a Notion sync) refreshes at most once every so often,
 // and a tab that isn't being looked at catches up when it's looked at.
 //
 // Behind that, every so often (only while visible, and on coming back to
-// it) it asks /api/pulse whether anything changed: the backstop if the live
-// line drops, and what marks you active and feeds the delivery chime and
+// it) it asks /api/pulse whether anything changed: the backstop while the live
+// line is down (only then does it reload for it), and what marks you active and feeds the delivery chime and
 // client messages. With no live line it's all there is, so it asks more
 // often. A tab nobody has touched for a few minutes stops asking and stops
 // refreshing (each reads the database), and catches up the moment someone
@@ -25,6 +26,12 @@ const INPUT_EVENTS = ["pointermove", "pointerdown", "keydown", "wheel", "touchst
 
 export function Pulse({ live }: { live?: { url: string; key: string } | null }) {
   const router = useRouter();
+  // read when a signal comes, so moving between pages keeps the one line
+  const pathname = usePathname();
+  const path = useRef(pathname);
+  useEffect(() => {
+    path.current = pathname;
+  }, [pathname]);
   const intervalMs = live ? 30_000 : 15_000;
   const url = live?.url;
   const key = live?.key;
@@ -40,6 +47,8 @@ export function Pulse({ live }: { live?: { url: string; key: string } | null }) 
     let catchUp: ReturnType<typeof setTimeout> | null = null;
     let lastInput = Date.now();
     const idle = () => Date.now() - lastInput > IDLE_MS;
+    // the live line connected: it carries the changes, the pulse only the rest
+    let liveUp = false;
 
     async function tick() {
       if (document.visibilityState !== "visible" || busy || idle()) return;
@@ -49,7 +58,7 @@ export function Pulse({ live }: { live?: { url: string; key: string } | null }) 
         if (res.status === 401) return router.refresh(); // signed out: the page sends you to sign in
         if (!res.ok) return;
         const data: PulseData = await res.json();
-        if (seen !== null && data.v !== seen && !refreshedLive) router.refresh();
+        if (seen !== null && data.v !== seen && !refreshedLive && !liveUp) router.refresh();
         refreshedLive = false;
         seen = data.v;
         emitPulse(data);
@@ -106,10 +115,13 @@ export function Pulse({ live }: { live?: { url: string; key: string } | null }) 
         const client = new RealtimeClient(`${url}/realtime/v1`, { params: { apikey: key } });
         const channel = client
           .channel("hq-changes")
-          .on("broadcast", { event: "changed" }, () => {
+          .on("broadcast", { event: "changed" }, (msg: { payload?: { table?: string } }) => {
+            if (!showsChange(path.current, msg.payload?.table)) return;
             pending ??= setTimeout(refreshNow, 250);
           })
-          .subscribe();
+          .subscribe((status: string) => {
+            liveUp = status === "SUBSCRIBED";
+          });
         stop = () => {
           client.removeChannel(channel);
           client.disconnect();

@@ -589,7 +589,7 @@ function HandoffNote({
   const late = finishedLate(dueDate, handedOffAt, createdAt) ? daysLate(dueDate, handedOffAt) : 0;
   return (
     <p className="text-xs text-muted">
-      Reached the client {formatDate(handedOffAt)},{" "}
+      Handed over {formatDate(handedOffAt)},{" "}
       {late ? <span className="text-red-300">{late} day{late === 1 ? "" : "s"} late</span> : "on time"}
     </p>
   );

@@ -11,23 +11,27 @@ import { graceCutoff } from "./overdue.ts";
 // client, and nothing that happens afterwards (the client asking for
 // changes included) reopens it.
 //
-// Internal review still counts: getting past our own QC is part of reaching
-// the client. Going straight to final export or delivery — internal work
-// that never goes to the client at all — counts as reaching it too, or that
-// work could never be anything but late.
+// Since 4 Dec 2026 (Abhishek) it's met when the person first hands it over:
+// sent to us for approval, as their performance score already counts it, or
+// straight to the client. Waiting on our own review no longer turns their
+// card red or locks it. Going straight to final export or delivery
+// (internal work that never goes to the client at all) counts too, or that
+// work could never be anything but late. handedOffAt keeps the moment.
 
 export const REACHED_CLIENT: TaskStatus[] = ["sent_for_client_approval", "final_export_ready", "delivered_and_uploaded"];
 
 export function reachesClient(status: TaskStatus): boolean {
   return REACHED_CLIENT.includes(status);
 }
+// handed over by its person: to our review, or on to the client
+const HANDED_OVER: TaskStatus[] = ["sent_for_approval", ...REACHED_CLIENT];
 
 // What to store when a task moves. The first arrival is recorded and then
 // never moves again — a client revision sends the task back through editing,
 // but the editor already met their deadline the first time.
 export function handedOffStamp(current: Date | null, to: TaskStatus, now: Date = new Date()): Date | null {
   if (current) return current;
-  return reachesClient(to) ? now : null;
+  return HANDED_OVER.includes(to) ? now : null;
 }
 
 export type DueState =

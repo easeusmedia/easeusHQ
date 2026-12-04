@@ -2,6 +2,25 @@ import { prisma } from "./prisma";
 import { parseStageChange } from "./stages";
 import { workflowOf } from "./workflow";
 
+// When each first reached one of these stages: for My tasks' Completed list,
+// when it left its person's hands (lib/workflow OWN_DONE; Abhishek, 4 Dec
+// 2026: sent to the client on 3 Dec is done on 3 Dec, whatever moved it later).
+// A tick in its 3 PM grace was already logged at the day before (lib/taskTrack).
+export async function firstInto(taskIds: string[], stages: string[]): Promise<Map<string, Date>> {
+  const first = new Map<string, Date>();
+  if (!taskIds.length) return first;
+  const logs = await prisma.activityLog.findMany({
+    where: { entity: "Task", entityId: { in: taskIds } },
+    select: { entityId: true, action: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+  for (const l of logs) {
+    const to = parseStageChange(l.action)?.to;
+    if (to && stages.includes(to) && !first.has(l.entityId)) first.set(l.entityId, l.createdAt);
+  }
+  return first;
+}
+
 // When each task was last marked delivered, from the activity log: not its
 // updatedAt, which moves with any later edit (a Notion sync). No entry
 // means no move was ever recorded here (it arrived from Notion already

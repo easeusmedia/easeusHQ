@@ -49,9 +49,11 @@ test("the first arrival at the client is what's recorded", () => {
   assert.equal(handedOffStamp(null, "delivered_and_uploaded", now), now);
 });
 
-test("our own review stages don't count as reaching the client", () => {
+test("sent to us for approval is handed over; before that, nothing is", () => {
   const now = ist("2026-09-25");
-  for (const s of ["queued", "editing", "sent_for_approval", "revision_requested"] as const) {
+  assert.equal(handedOffStamp(null, "sent_for_approval", now), now);
+  assert.equal(reachesClient("sent_for_approval"), false);
+  for (const s of ["queued", "editing", "revision_requested"] as const) {
     assert.equal(handedOffStamp(null, s, now), null, s);
     assert.equal(reachesClient(s), false, s);
   }

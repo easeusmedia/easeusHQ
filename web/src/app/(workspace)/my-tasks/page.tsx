@@ -4,7 +4,7 @@ import { getAllUsers, assignOptionsFor } from "@/lib/users";
 import { getViewer } from "@/lib/viewer";
 import { effectiveRole, worksTheBoard } from "@/lib/scope";
 import { IN_PROGRESS, OWN_DONE } from "@/lib/workflow";
-import { finishedAt } from "@/lib/delivered";
+import { firstInto } from "@/lib/delivered";
 import { dayOf } from "@/lib/editorKpi";
 import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { loadWork, ROLE_KINDS_SELECT, roleKinds } from "../workData";
@@ -37,7 +37,7 @@ export default async function MyTasksPage() {
     prisma.workTask.findMany({ where: { assignedToId: viewer.id, status: "done" }, select: { id: true, title: true, completedAt: true, updatedAt: true }, orderBy: { completedAt: "desc" } }),
     prisma.task.findMany({
       where: { assignedToId: viewer.id, status: { in: OWN_DONE } },
-      select: { id: true, title: true, updatedAt: true, workflow: true, status: true, project: { select: { client: { select: { name: true } } } } },
+      select: { id: true, title: true, updatedAt: true, workflow: true, project: { select: { client: { select: { name: true } } } } },
       orderBy: { updatedAt: "desc" },
     }),
     // your Production roles and their kinds of work: what "Add task" offers
@@ -49,9 +49,8 @@ export default async function MyTasksPage() {
     }),
     prisma.user.findUnique({ where: { id: viewer.id }, select: { notionWorkbookDbId: true, team: { select: { slug: true } } } }),
   ]);
-  // finished when their part was done (lib/workflow OWN_DONE), not at the task's last edit
-  const toClient = doneTasks.filter((t) => t.status === "sent_for_client_approval").map((t) => t.id);
-  const [finished, sent] = await Promise.all([finishedAt(doneTasks.filter((t) => t.status !== "sent_for_client_approval").map((t) => t.id)), finishedAt(toClient, true)]);
+  // finished when it first left their hands (lib/workflow OWN_DONE), not at a later move or edit
+  const finished = await firstInto(doneTasks.map((t) => t.id), OWN_DONE);
 
   return (
     // TodoList sets its own width: narrow (compact) or across the page (full)
@@ -62,7 +61,7 @@ export default async function MyTasksPage() {
         tasks={tasks}
         done={[
           ...done.map((t) => ({ id: t.id, title: t.title, kind: "todo" as const, at: (t.completedAt ?? t.updatedAt).toISOString(), changed: t.updatedAt.toISOString(), client: null })),
-          ...doneTasks.map((t) => ({ id: t.id, title: t.title, kind: "task" as const, workflow: t.workflow, at: (finished.get(t.id) ?? sent.get(t.id) ?? t.updatedAt).toISOString(), client: t.project.client.name })),
+          ...doneTasks.map((t) => ({ id: t.id, title: t.title, kind: "task" as const, workflow: t.workflow, at: (finished.get(t.id) ?? t.updatedAt).toISOString(), client: t.project.client.name })),
         ].sort((a, b) => b.at.localeCompare(a.at))}
         // each role's kinds of work (workData.ts roleKinds)
         kinds={roleKinds(kinds)}
