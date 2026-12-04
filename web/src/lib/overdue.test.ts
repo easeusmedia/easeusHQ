@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { graceCutoff, ordinal, overdueAudience, overdueText, tickedAt } from "./overdue.ts";
+import { graceCutoff, graceDue, ordinal, overdueAudience, overdueText, tickedAt } from "./overdue.ts";
 
 test("Level 3: their Level 2 hears every time; Level 1 from the third", () => {
   assert.deepEqual(overdueAudience(1, "employee"), { leads: true, levelOne: false });
@@ -58,4 +58,20 @@ test("a tick in that grace counts as done the day before", () => {
   ]) assert.equal(tick(at, task), new Date(at).toISOString());
   // a date before it was made: still the day before the tick, never before it was made
   assert.equal(tick(at, { createdAt: made, dueDate: new Date("2026-11-27") }), eve);
+});
+
+test("a passed date in the 3 PM grace reads as due, not late", () => {
+  // 4 Dec, 11 AM IST
+  const morning = new Date("2026-12-04T05:30:00Z");
+  // made yesterday evening, due yesterday: due by 3 PM today
+  assert.deepEqual(graceDue("2026-12-03", "2026-12-03T13:52:00Z", morning), { due: "2026-12-04", by3pm: true });
+  // made the day before: late, as it says
+  assert.deepEqual(graceDue("2026-12-02", "2026-12-02T07:21:00Z", morning), { due: "2026-12-02", by3pm: false });
+  // after 3 PM, yesterday's is late too
+  assert.deepEqual(graceDue("2026-12-03", "2026-12-03T13:52:00Z", new Date("2026-12-04T10:00:00Z")), { due: "2026-12-03", by3pm: false });
+  // made today with a passed date: until 3 PM tomorrow
+  assert.deepEqual(graceDue("2026-12-02", "2026-12-04T04:00:00Z", morning), { due: "2026-12-05", by3pm: false });
+  // not passed, or no date: as it is
+  assert.deepEqual(graceDue("2026-12-04", "2026-12-03T13:52:00Z", morning), { due: "2026-12-04", by3pm: false });
+  assert.deepEqual(graceDue(null, "2026-12-03T13:52:00Z", morning), { due: null, by3pm: false });
 });

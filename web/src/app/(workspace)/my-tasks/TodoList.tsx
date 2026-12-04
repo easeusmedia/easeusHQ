@@ -19,6 +19,7 @@ import type { TaskCardData } from "../TaskCard";
 import type { TaskTagOption } from "../TaskTagPicker";
 import type { WorkTaskCardData } from "./WorkTaskCard";
 import { useFrozen } from "../FrozenTasks";
+import { graceDue } from "@/lib/overdue";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { warmTask } from "../taskWarm";
 
@@ -33,6 +34,8 @@ type Item = {
   title: string;
   notes: string | null;
   due: string | null;
+  // a passed date still in its 3 PM grace (lib/overdue graceDue)
+  by3pm: boolean;
   delivery: string | null;
   client: string | null;
   project: string | null;
@@ -50,7 +53,7 @@ function itemsOf(todos: WorkTaskCardData[], tasks: TaskCardData[]): Item[] {
       id: t.id,
       title: t.title,
       notes: t.notes,
-      due: t.dueDate,
+      ...graceDue(t.dueDate, t.createdAt),
       delivery: null,
       client: t.project?.client.name ?? null,
       project: t.project?.name ?? null,
@@ -63,7 +66,7 @@ function itemsOf(todos: WorkTaskCardData[], tasks: TaskCardData[]): Item[] {
       id: t.id,
       title: t.title,
       notes: t.editingNotes,
-      due: t.dueDate ? dayOf(new Date(t.dueDate)) : null,
+      ...graceDue(t.dueDate ? dayOf(new Date(t.dueDate)) : null, t.createdAt),
       delivery: t.deliveryDate ? dayOf(new Date(t.deliveryDate)) : null,
       client: t.project.client.name,
       project: t.project.name || t.project.type,
@@ -85,7 +88,8 @@ function dayLabel(day: string, today: string) {
 
 // a row's date, said the useful way: late by how much, or which day, as a
 // small pill: late in rose, today in the accent, later days quiet
-function dueLabel(due: string, today: string): { text: string; tone: string } {
+function dueLabel(due: string, today: string, by3pm = false): { text: string; tone: string } {
+  if (by3pm && due === today) return { text: "By 3 PM", tone: "bg-accent/15 text-accent" };
   if (due < today) {
     const n = daysBetween(due, today);
     return { text: `${n} ${n === 1 ? "day" : "days"} late`, tone: "bg-rose-400/10 text-rose-300" };
@@ -302,11 +306,10 @@ export function TodoList({
         return next;
       });
       // a production task with no final Drive link: asked for here, or it
-      // goes to the client for approval and stays on the list
+      // goes to the client for approval, done too (lib/workflow OWN_DONE)
       const offer = (res as TaskFormState).needsDriveLink;
       if (!offer) return setError(res.error);
-      const where = await askLink(item.id, offer);
-      if (where !== "delivered") return void (where && router.refresh());
+      if (!(await askLink(item.id, offer))) return;
       setGone((g) => new Set(g).add(item.key));
     }
     setUndo(item);
@@ -694,7 +697,7 @@ function Row({
   // for Level 3: Level 1 and 2 tick their own off too, no queues (19 Oct 2026)
   const staged = flow !== "todo" && actingRole === "employee";
   const tickable = !!item.todo || !staged;
-  const due = item.due ? dueLabel(item.due, today) : null;
+  const due = item.due ? dueLabel(item.due, today, item.by3pm) : null;
   const stage =
     task && staged ? (
       <div onClick={(e) => e.stopPropagation()}>
@@ -903,8 +906,11 @@ export function Composer({
     }
     setBusy(false);
     if (res.error) return setError(res.error);
-    // stays open for the next one, keeping the chips that usually repeat
-    setF((cur) => ({ ...blank, due: freshDue(cur.due), kindId: cur.kindId, clientId: cur.clientId, projectId: cur.projectId, assignedToId: cur.assignedToId }));
+    // stays open for the next one, keeping the chips that usually repeat;
+    // not the type (Abhishek, 4 Dec 2026): a Trailer kept from the last one
+    // made "Elle Sera Copy / Thumbnail" a trailer, named after the project's
+    // placeholder
+    setF((cur) => ({ ...blank, due: freshDue(cur.due), clientId: cur.clientId, projectId: cur.projectId, assignedToId: cur.assignedToId }));
     router.refresh();
   }
 

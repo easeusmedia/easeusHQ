@@ -6,10 +6,11 @@ import { getRealUserId } from "@/lib/auth";
 import { getAllUsers, assignOptionsFor } from "@/lib/users";
 import { assigneeWhere, DEPT, effectiveRole, isFounder, isLead, isMember, seesClients, seesTeamWork } from "@/lib/scope";
 import { inHand } from "@/lib/history";
-import { LIVE_TASK } from "@/lib/workflow";
+import { LIVE_TASK, OWN_DONE } from "@/lib/workflow";
 import { STAGE, stageLabel, stageMeaning } from "@/lib/stages";
 import { WORK_TASK_STAGE } from "@/lib/workTaskStages";
 import { addDays, dayOf, daysBetween, mondayOf, shortDay } from "@/lib/editorKpi";
+import { graceDue } from "@/lib/overdue";
 import { DRIVE_SETTINGS } from "@/lib/drive";
 import { calendarAccount, calendarAllowedKey, listMeetings, listMyWeek, type Meeting, myCalendarApp } from "@/lib/googleCalendar";
 import { sweepIfDue } from "@/lib/taskTrack";
@@ -144,14 +145,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // same way (Abhishek, 26 Oct 2026): nothing queued for a later day
   const editors = new Set(productionLevel3.map((u) => u.id));
   const dueOf = (t: (typeof tasks)[number]) => (t.dueDate && !t.handedOffAt ? dayOf(t.dueDate) : null);
-  // Final export ready is anyone else's part done (Abhishek, 23 Oct 2026):
+  // Final export ready is anyone else's part done (Abhishek, 23 Oct 2026),
+  // and with the client for approval too (4 Dec 2026, lib/workflow OWN_DONE):
   // off their own list, still in the team's work and on the board's queue
   const onHome = (t: (typeof tasks)[number]) =>
     t.assignedToId && editors.has(t.assignedToId)
       ? inHand({ kind: "task", status: t.status, due: dueOf(t) }, today)
       : t.assignedToId && level3.has(t.assignedToId)
         ? withThem(t.status)
-        : t.status !== "final_export_ready" || (!member && t.assignedToId !== viewer.id);
+        : !OWN_DONE.includes(t.status) || (!member && t.assignedToId !== viewer.id);
   const items: HomeItem[] = [
     ...tasks.filter(onHome).map((t) => ({
       key: `t${t.id}`,
@@ -162,8 +164,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       status: stageLabel(t.status, t.workflow),
       meaning: stageMeaning(t.status, t.workflow),
       pill: STAGE[t.status].pill,
-      // its completion date is met once it first reaches the client
-      due: dueOf(t),
+      // its completion date is met once it first reaches the client; in
+      // its 3 PM grace, not late yet (lib/overdue graceDue)
+      ...graceDue(dueOf(t), t.createdAt),
       delivery: t.deliveryDate ? dayOf(t.deliveryDate) : null,
       client: t.project.client.name,
       department: t.team?.name ?? null,
@@ -180,7 +183,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       status: WORK_TASK_STAGE[t.status].label,
       meaning: WORK_TASK_STAGE[t.status].meaning,
       pill: WORK_TASK_STAGE[t.status].pill,
-      due: t.dueDate,
+      ...graceDue(t.dueDate, t.createdAt),
       delivery: null,
       client: t.project?.client.name ?? null,
       department: t.teamSlug ? (departmentName.get(t.teamSlug) ?? null) : null,

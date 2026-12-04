@@ -21,6 +21,17 @@ export function graceCutoff(now: Date): Date {
   return new Date(now.getTime() - midnight >= 15 * 3_600_000 ? midnight : midnight - 86_400_000);
 }
 
+// The day a task's date reads as on Home and My tasks (Abhishek, 4 Dec
+// 2026: "I created them yesterday and it says late"). In its grace a passed
+// date isn't late yet: it's due by 3 PM today when made yesterday (by3pm),
+// tomorrow when made today. Otherwise its own day.
+export function graceDue(due: string | null, createdAt: Date | string | null | undefined, now: Date = new Date()): { due: string | null; by3pm: boolean } {
+  const midnight = midnightOf(now);
+  const day = (ms: number) => new Date(ms + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  if (!due || !createdAt || due >= day(midnight) || new Date(createdAt) < graceCutoff(now)) return { due, by3pm: false };
+  return new Date(createdAt).getTime() < midnight ? { due: day(midnight), by3pm: true } : { due: day(midnight + 86_400_000), by3pm: false };
+}
+
 // when the day began in India
 function midnightOf(now: Date): number {
   const IST = 5.5 * 3_600_000;

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { addDays, mondayOf } from "@/lib/editorKpi";
+import { graceCutoff } from "@/lib/overdue";
 import { assigneeWhere, DEPT, isFounder, isLead, visibleClientWhere, type Viewer } from "@/lib/scope";
 import { IN_PROGRESS, LIVE_TASK } from "@/lib/workflow";
 import { logoSrcAt } from "@/lib/photos";
@@ -41,6 +42,8 @@ export async function homeNumbers(viewer: Viewer, today: string): Promise<HomeTo
   const scope = assigneeWhere(viewer);
   const clients = { status: "current", ...visibleClientWhere(viewer) };
   const dayStart = midnight(today);
+  // a task in its 3 PM grace isn't late yet (lib/overdue)
+  const grace = graceCutoff(new Date());
   const weekStart = midnight(mondayOf(today));
   const monthStart = midnight(`${today.slice(0, 7)}-01`);
 
@@ -48,7 +51,7 @@ export async function homeNumbers(viewer: Viewer, today: string): Promise<HomeTo
     prisma.client.findMany({ where: clients, select: { id: true, slug: true, name: true, niche: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     logoVersions(),
     // the work in hand for each, as the Clients page counts it (IN_PROGRESS)
-    prisma.task.findMany({ where: { AND: [LIVE_TASK, scope, { status: { in: IN_PROGRESS } }] }, select: { dueDate: true, handedOffAt: true, project: { select: { clientId: true } } } }),
+    prisma.task.findMany({ where: { AND: [LIVE_TASK, scope, { status: { in: IN_PROGRESS } }] }, select: { dueDate: true, handedOffAt: true, createdAt: true, project: { select: { clientId: true } } } }),
     // new this month: beside Active clients (Level 1's is also at the end of Sales)
     prisma.client.count({ where: { ...clients, createdAt: { gte: monthStart } } }),
     // what reached Delivered this week, from the stage changes (lib/stages)
@@ -63,7 +66,7 @@ export async function homeNumbers(viewer: Viewer, today: string): Promise<HomeTo
     ? await prisma.task.count({ where: { AND: [scope, { id: { in: [...new Set(deliveredLogs.map((l) => l.entityId))] }, status: "delivered_and_uploaded" }] } })
     : 0;
   const count = (id: string, late: boolean) =>
-    open.filter((t) => t.project.clientId === id && (!late || (!!t.dueDate && t.dueDate < dayStart && !t.handedOffAt))).length;
+    open.filter((t) => t.project.clientId === id && (!late || (!!t.dueDate && t.dueDate < dayStart && !t.handedOffAt && t.createdAt < grace))).length;
 
   const groups: HomeNumberGroup[] = [
     {

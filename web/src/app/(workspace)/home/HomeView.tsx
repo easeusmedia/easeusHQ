@@ -60,6 +60,8 @@ export type HomeItem = {
   meaning: string;
   pill: string;
   due: string | null;
+  // a passed date still in its 3 PM grace (lib/overdue graceDue)
+  by3pm?: boolean;
   delivery: string | null;
   client: string | null;
   department: string | null;
@@ -233,9 +235,9 @@ function Fold({ open, children }: { open: boolean; children: React.ReactNode }) 
 
 // ---------- rows ----------
 
-// "3 days late", "Due today", "Due 3 Oct": the one thing about its date
-// worth knowing at a glance, as a pill
-function dueText(due: string | null, today: string): { text: string; pill: string } | null {
+// "3 days late", "Due today", "Due by 3 PM", "Due 3 Oct": the one thing
+// about its date worth knowing at a glance, as a pill
+function dueText(due: string | null, today: string, by3pm = false): { text: string; pill: string } | null {
   if (!due) return null;
   if (due < today) {
     const n = daysBetween(due, today);
@@ -243,7 +245,7 @@ function dueText(due: string | null, today: string): { text: string; pill: strin
   }
   // white, brighter than a later date and ringed (Abhishek, 26 Oct 2026):
   // yellow pulled the eye from everything else, blue read like the rest
-  if (due === today) return { text: "Due today", pill: "bg-white/[0.12] text-foreground ring-1 ring-white/[0.2]" };
+  if (due === today) return { text: by3pm ? "Due by 3 PM" : "Due today", pill: "bg-white/[0.12] text-foreground ring-1 ring-white/[0.2]" };
   return { text: `Due ${shortDay(due)}`, pill: "bg-white/[0.07] text-foreground/70" };
 }
 
@@ -325,7 +327,7 @@ function NumberStrip({ groups, onLate }: { groups: HomeNumberGroup[]; onLate: ()
 // late, and who's on it. Late and the viewer's to answer for, a click asks
 // for its new date and a reason first, as everywhere (Abhishek, 24 Oct 2026)
 function WorkCard({ item, today, sub, onOpen, avatar = true }: { item: HomeItem; today: string; sub: string; onOpen: () => void; avatar?: boolean }) {
-  const due = dueText(item.due, today);
+  const due = dueText(item.due, today, item.by3pm);
   const frozen = useFrozen();
   return (
     <button
@@ -625,10 +627,10 @@ export function HomeView({
     if (res.error) {
       setGone((g) => new Set([...g].filter((k) => k !== item.key)));
       // a production task with no final Drive link: asked for here, or it
-      // goes to the client for approval and stays on the list
+      // goes to the client for approval, done too (lib/workflow OWN_DONE)
       const offer = (res as TaskFormState).needsDriveLink;
       if (!offer) setTickError(res.error);
-      else if ((await askLink(item.id, offer)) === "delivered") setGone((g) => new Set(g).add(item.key));
+      else if (await askLink(item.id, offer)) setGone((g) => new Set(g).add(item.key));
     }
     router.refresh();
   }
@@ -784,7 +786,7 @@ export function HomeView({
             {mine.map((i) => {
               // Level 1 and 2 tick any of theirs off, no queues (My tasks too)
               const tickable = i.source === "work" || i.workflow === "todo" || env.actingRole !== "employee";
-              const due = dueText(i.due, today);
+              const due = dueText(i.due, today, i.by3pm);
               return (
                 <div key={i.key} {...frozen(i.id)} data-frozen-plain onPointerEnter={() => warmTask({ kind: i.source, id: i.id })} className="panel-soft panel-hover flex items-center gap-3 rounded-2xl px-4 py-3">
                   {tickable ? (

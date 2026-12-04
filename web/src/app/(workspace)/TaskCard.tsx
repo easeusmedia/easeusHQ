@@ -106,14 +106,17 @@ export function DueDate({
   date,
   handedOffAt = null,
   done = false,
+  createdAt = null,
 }: {
   date: Date | string;
   // when it first reached the client — client tasks
   handedOffAt?: Date | string | null;
   // finished, for work that never goes to a client (a work task at "done")
   done?: boolean;
+  // when it was made, for its 3 PM grace
+  createdAt?: Date | string | null;
 }) {
-  const state = done ? "met" : dueState(date, handedOffAt);
+  const state = done ? "met" : dueState(date, handedOffAt, new Date(), createdAt);
   if (!state || state === "met" || state === "late") return null;
   const due = istDay(date);
   const today = istDay(new Date());
@@ -408,7 +411,7 @@ export function TaskCard({
           )}
           {task.dueDate && (
             <span className="ml-auto">
-              <DueDate date={task.dueDate} handedOffAt={task.handedOffAt} />
+              <DueDate date={task.dueDate} handedOffAt={task.handedOffAt} createdAt={task.createdAt} />
             </span>
           )}
         </div>
