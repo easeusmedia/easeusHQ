@@ -14,6 +14,7 @@ import { graceDue } from "@/lib/overdue";
 import { DRIVE_SETTINGS } from "@/lib/drive";
 import { calendarAccount, calendarAllowedKey, listMeetings, listMyWeek, type Meeting, myCalendarApp } from "@/lib/googleCalendar";
 import { sweepIfDue } from "@/lib/taskTrack";
+import { checkClientChangesIfDue } from "@/lib/clientChangesCheck";
 import { PUBLIC_CLIENT_SELECT, PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { billingReminders } from "@/lib/billingReminders";
 import { applyNoticeState, NOTICE_STATE_KEY, readNoticeState } from "@/lib/noticeState";
@@ -130,6 +131,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const seen = [...fresh];
     after(() => prisma.notice.updateMany({ where: { id: { in: seen } }, data: { readAt: new Date() } }).catch(() => {}));
   }
+
+  // the client's Frame.io comments on work with them: changes bring it back
+  // to Revision requested (lib/clientChangesCheck), after the page has gone
+  after(() => checkClientChangesIfDue());
 
   const departmentName = new Map(teams.map((t) => [t.slug, t.name]));
   // the admins' own work isn't the team's to follow (Abhishek, 20 Oct 2026):

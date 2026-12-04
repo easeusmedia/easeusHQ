@@ -87,8 +87,8 @@ export async function loadDay(viewer: Viewer, day: string, today: string): Promi
     if (!task) continue;
     if (l.action === "created") madeBy.set(task.id, l.actorId);
     const move = parseStageChange(l.action);
-    // a sync copying Notion's column isn't anyone's work here (lib/stages)
-    if (move && !move.fromNotion) events.push({ personId: l.actorId, at: l.createdAt, task, what: "move", from: move.from, to: move.to });
+    // a sync copying Notion's column isn't anyone's work here (lib/stages), nor a move from the client's Frame.io comments
+    if (move && !move.fromNotion && !move.fromFrameio) events.push({ personId: l.actorId, at: l.createdAt, task, what: "move", from: move.from, to: move.to });
   }
   for (const t of tasks) {
     // one a Notion sync brought in has no maker here and its "creation" is
