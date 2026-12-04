@@ -276,6 +276,14 @@ async function changeStatus(taskId: string, to: TaskStatus, extras: StatusChange
       revalidatePath("/board");
       return { success: true };
     }
+    // the client's changes (Abhishek, 4 Dec 2026): what went to them stays
+    // done, and a new task revises it, with its file and Frame.io link
+    if (task.status === "sent_for_client_approval" && to === "revision_requested") {
+      const made = await reviseTask(taskId, { notes: extras.reviewNotes?.trim() || null, actorId: actingUserId, newId: extras.revisionId });
+      if (!made) return { error: "This has been revised already." };
+      revalidatePath("/board");
+      return { success: true };
+    }
     // the quality inspection grades a video on first review: the first time
     // core moves it on from Sent for approval (lib/videoScore.ts)
     const grading = needsGrade(task, to, actingRole) && !ownTick;
