@@ -89,8 +89,15 @@ function Head({ title, editing, onEdit, form }: { title: string; editing?: boole
   );
 }
 function EditButton({ editing, onEdit, label, form }: { editing?: boolean; onEdit: () => void; label: string; form?: string }) {
+  // always a plain button: one that turned into the form's submit as Edit
+  // opened it sent that same click on as a submit, closing it at once
+  function click() {
+    const f = form ? document.getElementById(form) : null;
+    if (f instanceof HTMLFormElement) f.requestSubmit();
+    else onEdit();
+  }
   return (
-    <button type={form ? "submit" : "button"} form={form} onClick={form ? undefined : onEdit} aria-pressed={!!editing} aria-label={editing ? "Done" : label} className="ml-auto flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted transition-colors hover:bg-white/[0.06] hover:text-foreground">
+    <button type="button" onClick={click} aria-pressed={!!editing} aria-label={editing ? "Done" : label} className="ml-auto flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted transition-colors hover:bg-white/[0.06] hover:text-foreground">
       {editing ? <Check size={12} /> : <Pencil size={11} />}
       {editing ? "Done" : "Edit"}
     </button>

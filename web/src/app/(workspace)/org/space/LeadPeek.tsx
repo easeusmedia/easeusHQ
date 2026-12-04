@@ -121,6 +121,8 @@ function LeadPage({
   // property edits not yet on the board's copy: shown over it until a
   // refresh after their save lands, so one save's refresh never flickers another
   const [pending, setPending] = useState<Record<string, { v: unknown; done: boolean }>>({});
+  // the bottom row, for Approve all (Messages)
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   const [stageId, setStageId] = useState(lead.stageId);
   const [assignee, setAssignee] = useState(lead.assignedTo?.id ?? "");
   if (lead !== synced) {
@@ -538,6 +540,7 @@ function LeadPage({
             prepared={prepared}
             onMark={(c) => onTrack(id, c)}
             onSaved={saved}
+            bar={bar}
             person={person}
             nudge={nudge}
             typed={typed}
@@ -608,6 +611,8 @@ function LeadPage({
           )}
         </p>
         {(ready || targets.length > 0) && <span aria-hidden className="hidden basis-full max-sm:order-1 max-sm:block" />}
+        {/* Approve all (Messages puts it here) */}
+        <span ref={setBar} className="contents" />
         {ready && (
           <button type="button" onClick={moveToReady} className={`btn fade-in min-w-0 max-sm:order-2 max-sm:flex-1 ${blocked ? "btn-ghost" : "btn-glow"}`}>
             <span className="truncate">Move to {ready.name}</span>

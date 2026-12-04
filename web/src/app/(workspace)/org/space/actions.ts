@@ -883,15 +883,16 @@ export async function approveMessage(id: string, key: string, on: boolean): Prom
   }
 }
 
-// Approve all (Abhishek, 4 Dec 2026): every message still waiting on the
-// lead, on every day and Replied row step, for everyone on it, in one save
-// and one undo step. keys: as the lead window works them out (lib/space approvalKey).
-export async function approveMessages(id: string, keys: string[]): Promise<Done> {
+// Approve all (Abhishek, 4 Dec 2026): every message the lead window shows,
+// for everyone on the lead, in one save and one undo step; on false, all of
+// them taken off again (keys then include the ones standing for them).
+// keys: as the lead window works them out (lib/space approvalKey).
+export async function approveMessages(id: string, keys: string[], on = true): Promise<Done> {
   const lead = await leadWithBoard(id);
   if (!lead) return { error: NO_LEAD };
   const who = await whoForLead(lead);
   if ("error" in who) return who;
-  if (!Array.isArray(keys) || !keys.length || keys.length > 500 || keys.some((k) => typeof k !== "string" || !k || k.length > 120)) return { error: "Those messages couldn't be found." };
+  if (!Array.isArray(keys) || !keys.length || keys.length > 1000 || keys.some((k) => typeof k !== "string" || !k || k.length > 120)) return { error: "Those messages couldn't be found." };
   const ids = [...new Set(keys.map((k) => k.split(/[@#]/)[0]))];
   if ((await prisma.stageMessage.count({ where: { id: { in: ids }, stage: { boardId: lead.boardId } } })) !== ids.length) return { error: "A message no longer exists. Refresh and try again." };
   try {
@@ -899,8 +900,11 @@ export async function approveMessages(id: string, keys: string[]): Promise<Done>
     const add = JSON.stringify(Object.fromEntries(keys.map((k) => [k, mark])));
     await withUndo(
       [{ table: "Lead", id }],
-      () => prisma.$executeRaw`UPDATE "Lead" SET "approvals" = coalesce("approvals", '{}'::jsonb) || ${add}::jsonb WHERE id = ${id}`,
-      { depth: 0, label: `Approved every message on "${lead.title}"` },
+      () =>
+        on
+          ? prisma.$executeRaw`UPDATE "Lead" SET "approvals" = coalesce("approvals", '{}'::jsonb) || ${add}::jsonb WHERE id = ${id}`
+          : prisma.$executeRaw`UPDATE "Lead" SET "approvals" = coalesce("approvals", '{}'::jsonb) - ${keys}::text[] WHERE id = ${id}`,
+      { depth: 0, label: `${on ? "Approved" : "Took the approval off"} every message on "${lead.title}"` },
     );
     return {};
   } catch (err) {
