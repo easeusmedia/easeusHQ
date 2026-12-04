@@ -10,14 +10,21 @@ const SALES = new Set(["Lead", "LeadEvent", "TrackedMail", "MailMessage", "SentM
 // the work's: never on a lead board or a mail page
 const WORK = new Set(["Task", "WorkTask", "TaskShare", "TaskTag", "TaskDateChange", "Project", "ProjectAsset", "Deliverable", "PerformanceEntry", "Feedback", "FeedbackSnapshot", "_TaskToTaskTag", "_TaskTagToWorkTask", "_ProjectAssetToTaskTag"]);
 
+// What happens outside the team (an email opened, a reply or a document read
+// coming in): batched into one reload every so often, not one per open.
+// The team's own changes still show at once.
+const OUTSIDE = new Set(["TrackedMail", "MailMessage", "TrackedDoc", "DocView"]);
+export const fromOutside = (table: string | undefined) => !!table && OUTSIDE.has(table);
+
 // table: the one that changed (none known: reload, as before)
 export function showsChange(path: string, table: string | undefined): boolean {
   if (!table) return true;
   if (table === "Message") return /^\/chat(\/|$)/.test(path);
-  // the map and a department's own page (Sales home among them) show a bit of everything
-  if (/^\/org(\/[^/]+)?\/?$/.test(path)) return true;
-  // a department's portals and boards: leads
-  const sales = /^\/org\/[^/]+\/./.test(path) || /^\/(email|mail-tracker)(\/|$)/.test(path);
+  // leads: Sales home, a department's portals and boards, and the mail pages
+  const sales = /^\/org\/sales(\/|$)/.test(path) || /^\/org\/[^/]+\/./.test(path) || /^\/(email|mail-tracker)(\/|$)/.test(path);
+  // the map and any other department's own page show a bit of everything
+  // (Production's is its board: the work)
+  if (!sales && /^\/org(\/[^/]+)?\/?$/.test(path) && !/^\/org\/production\/?$/.test(path)) return true;
   if (SALES.has(table)) return sales;
   if (WORK.has(table)) return !sales;
   // people, departments, clients, notices, spaces: everywhere

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { emitPulse, type PulseData } from "./pulseStore";
-import { showsChange } from "./liveScope";
+import { fromOutside, showsChange } from "./liveScope";
 
 // Keeps an open tab current.
 //
@@ -22,6 +22,8 @@ import { showsChange } from "./liveScope";
 // moves or types.
 // no mouse, keys, touch or scrolling for this long: the tab is left alone
 const IDLE_MS = 3 * 60 * 1000;
+// emails opened and replies coming in: one reload for all of them within this
+const OUTSIDE_MS = 30_000;
 const INPUT_EVENTS = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
 
 export function Pulse({ live }: { live?: { url: string; key: string } | null }) {
@@ -44,6 +46,7 @@ export function Pulse({ live }: { live?: { url: string; key: string } | null }) 
     // a change heard while the tab was hidden
     let stale = false;
     let pending: ReturnType<typeof setTimeout> | null = null;
+    let outside: ReturnType<typeof setTimeout> | null = null;
     let catchUp: ReturnType<typeof setTimeout> | null = null;
     let lastInput = Date.now();
     const idle = () => Date.now() - lastInput > IDLE_MS;
@@ -71,6 +74,8 @@ export function Pulse({ live }: { live?: { url: string; key: string } | null }) 
 
     function refreshNow() {
       pending = null;
+      if (outside) clearTimeout(outside);
+      outside = null;
       // hidden, or nobody at it: catch up when someone's back, not now
       // (each refresh reads the page's data again)
       if (document.visibilityState !== "visible" || idle()) {
@@ -116,8 +121,10 @@ export function Pulse({ live }: { live?: { url: string; key: string } | null }) 
         const channel = client
           .channel("hq-changes")
           .on("broadcast", { event: "changed" }, (msg: { payload?: { table?: string } }) => {
-            if (!showsChange(path.current, msg.payload?.table)) return;
-            pending ??= setTimeout(refreshNow, 250);
+            const table = msg.payload?.table;
+            if (!showsChange(path.current, table)) return;
+            if (fromOutside(table)) outside ??= setTimeout(refreshNow, OUTSIDE_MS);
+            else pending ??= setTimeout(refreshNow, 250);
           })
           .subscribe((status: string) => {
             liveUp = status === "SUBSCRIBED";
@@ -133,6 +140,7 @@ export function Pulse({ live }: { live?: { url: string; key: string } | null }) 
       gone = true;
       clearInterval(id);
       if (pending) clearTimeout(pending);
+      if (outside) clearTimeout(outside);
       if (catchUp) clearTimeout(catchUp);
       document.removeEventListener("visibilitychange", onVisible);
       for (const e of INPUT_EVENTS) window.removeEventListener(e, onInput);

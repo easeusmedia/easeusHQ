@@ -29,8 +29,18 @@ export function loadHistory(taskId: string): Promise<Logs> {
 export const keptRecord = (ref: TaskRef) => records.get(keyOf(ref))?.value ?? null;
 export const keptHistory = (taskId: string) => histories.get(taskId)?.value ?? null;
 
-// the pointer is on a task: load what its window shows, unless it's fresh
+// the pointer is on a task: load what its window shows, unless it's fresh.
+// Only once it rests there (4 Dec 2026): moving across a list fetched every
+// task it passed, two calls each. Opening a window loads it at once anyway.
+let resting: ReturnType<typeof setTimeout> | null = null;
 export function warmTask(ref: TaskRef) {
+  if (resting) clearTimeout(resting);
+  resting = setTimeout(() => {
+    resting = null;
+    warmNow(ref);
+  }, 150);
+}
+function warmNow(ref: TaskRef) {
   const now = Date.now();
   if ((records.get(keyOf(ref))?.at ?? 0) < now - FRESH) loadRecord(ref).catch(() => records.delete(keyOf(ref)));
   if (ref.kind === "task" && (histories.get(ref.id)?.at ?? 0) < now - FRESH) loadHistory(ref.id).catch(() => histories.delete(ref.id));

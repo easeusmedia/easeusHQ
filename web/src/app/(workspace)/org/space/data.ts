@@ -128,24 +128,40 @@ export async function loadBoard(boardId: string, whose: Whose): Promise<BoardDat
     const v = (values as Record<string, unknown> | null)?.[id];
     return Array.isArray(v) ? (v as Contact[]) : [];
   });
+  // each address's emails, once: a lead reads only its own addresses' rows,
+  // in the order the whole list had them, rather than every lead scanning
+  // every email on the board (4 Dec 2026, the server's time on big boards)
+  const byAddress = <T,>(rows: T[], key: (r: T) => string) => {
+    const m = new Map<string, { r: T; i: number }[]>();
+    rows.forEach((r, i) => {
+      const list = m.get(key(r));
+      if (list) list.push({ r, i });
+      else m.set(key(r), [{ r, i }]);
+    });
+    return (addresses: string[]) => addresses.flatMap((a) => m.get(a) ?? []).sort((a, b) => a.i - b.i).map((x) => x.r);
+  };
+  const sentToOf = byAddress(sentTo, (m) => m.to);
+  const trackedOf = byAddress(tracked, (t) => t.to);
+  const heardOf = byAddress(heard, (h) => h.from);
   const emailOf = (l: (typeof board.leads)[number]) => {
-    const mine = leadAddresses.get(l.id) ?? [];
+    const mine = [...new Set(leadAddresses.get(l.id) ?? [])];
     const starts = emailStarts(l.values, l.createdAt);
     const counts = (address: string, at: Date) => mine.includes(address) && at.getTime() >= (starts.get(address) ?? Infinity);
-    const ours = sentTo.filter((m) => counts(m.to, m.at));
+    const ours = sentToOf(mine).filter((m) => counts(m.to, m.at));
     const out = ours.map((m) => m.at);
-    const mails = tracked.filter((t) => counts(t.to, t.sentAt));
+    const mails = trackedOf(mine).filter((t) => counts(t.to, t.sentAt));
+    const theirs = heardOf(mine);
     const first = [...out, ...mails.map((t) => t.sentAt)].sort((a, b) => +a - +b)[0] ?? null;
     // theirs, in a conversation we wrote to that same address in
     const answers = (h: (typeof heard)[number]) => counts(h.from, h.at) && !!first && h.at > first && ours.some((m) => m.threadId === h.threadId && m.to === h.from && m.at < h.at);
-    const reply = first && heard.find(answers);
+    const reply = first && theirs.find(answers);
     // the day it was on when the reply came: its last move before, else where it is
     const moved = reply ? l.events.filter((e) => e.createdAt <= reply.at).pop()?.toStage : null;
     const stage = board.stages.find((s) => (moved ? s.name === moved : s.id === l.stageId)) ?? board.stages.find((s) => s.id === l.stageId);
     const opens = mails.reduce((n, t) => n + t.opens, 0);
     // who wrote back (each contact once, in the order they did): its name
     // from the lead's contacts, else the address
-    const repliers = [...new Set(heard.filter(answers).map((h) => h.from))];
+    const repliers = [...new Set(theirs.filter(answers).map((h) => h.from))];
     const nameOf = (address: string) => contactsOf(l.values).find((c) => c.channels?.some((ch) => ch.value?.trim().toLowerCase() === address))?.name?.trim() || address;
     // where each person's emails went out from (Abhishek, 10 Nov 2026): set by
     // hand, else the address the latest one to them was sent from, as the

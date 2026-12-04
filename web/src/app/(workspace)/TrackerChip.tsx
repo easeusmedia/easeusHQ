@@ -40,15 +40,32 @@ const LOOK: Record<Exclude<State, "asking">, { dot: string; text: (base: string)
 // While the page is on screen the sales inbox is read every minute, and the
 // moment you come back to it (from replying in Gmail, say), so replies
 // reach the numbers by themselves (api/mail/sync, every 15 seconds at most)
+// Not while nobody's at the computer (no mouse, keys or touch for 3
+// minutes, as the live updates): a board left open all day asked every
+// minute for nothing (4 Dec 2026). The first touch back reads it at once.
 function useInboxSync() {
   useEffect(() => {
-    const read = () => document.visibilityState === "visible" && fetch("/api/mail/sync", { method: "POST" }).catch(() => null);
+    let lastInput = Date.now();
+    const idle = () => Date.now() - lastInput > 3 * 60_000;
+    const read = () => document.visibilityState === "visible" && !idle() && fetch("/api/mail/sync", { method: "POST" }).catch(() => null);
+    const back = () => {
+      const was = idle();
+      lastInput = Date.now();
+      if (was) read();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") lastInput = Date.now();
+      read();
+    };
     read();
     const timer = setInterval(read, 60_000);
-    document.addEventListener("visibilitychange", read);
+    document.addEventListener("visibilitychange", onVisible);
+    const events = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
+    for (const e of events) window.addEventListener(e, back, { passive: true });
     return () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", read);
+      document.removeEventListener("visibilitychange", onVisible);
+      for (const e of events) window.removeEventListener(e, back);
     };
   }, []);
 }

@@ -14,14 +14,25 @@ test("a page reloads only for changes it shows", () => {
   assert.equal(showsChange("/home", "Task"), true);
   assert.equal(showsChange("/org/production", "Task"), true);
   assert.equal(showsChange(board, "Task"), false);
-  // the map and a department's page: everything
-  assert.equal(showsChange("/org", "Lead"), true);
+  // Sales home: leads; Production's page: the work; the map and the rest: everything
   assert.equal(showsChange("/org/sales", "Lead"), true);
-  assert.equal(showsChange("/org/sales", "Task"), true);
+  assert.equal(showsChange("/org/sales", "Task"), false);
+  assert.equal(showsChange("/org/production", "Lead"), false);
+  assert.equal(showsChange("/org", "Lead"), true);
+  assert.equal(showsChange("/org", "Task"), true);
+  assert.equal(showsChange("/org/admin-technical", "Lead"), true);
   // shared: everywhere; chat only in chat; unknown: reload
   assert.equal(showsChange(board, "User"), true);
   assert.equal(showsChange("/home", "Notice"), true);
   assert.equal(showsChange("/home", "Message"), false);
   assert.equal(showsChange("/chat", "Message"), true);
   assert.equal(showsChange("/home", undefined), true);
+});
+
+test("what happens outside the team is batched", async () => {
+  const { fromOutside } = await import("./liveScope.ts");
+  assert.equal(fromOutside("TrackedMail"), true);
+  assert.equal(fromOutside("MailMessage"), true);
+  assert.equal(fromOutside("Lead"), false);
+  assert.equal(fromOutside(undefined), false);
 });
