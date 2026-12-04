@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { topLayer, usePopover, useCloseOnScroll } from "./popover";
 import { useRouter } from "next/navigation";
-import { ChevronDown, CheckCircle2 } from "lucide-react";
+import { ChevronDown, CheckCircle2, Loader2 } from "lucide-react";
 import { moveTask } from "./actions";
 import { linkProblem, pickLink } from "@/lib/links";
 import { STATUS_STYLE, extraFieldFor } from "./TaskCard";
@@ -56,7 +56,9 @@ export function StatusSelect({
   const [grading, setGrading] = useState(false);
   const [grade, setGrade] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  // a move confirmed in the prompt, still going through behind it (a file
+  // being copied to Drive can take a while): the pill spins meanwhile
+  const [working, setWorking] = useState(false);
   // shown instead of currentStatus — flips the instant you pick something,
   // rather than waiting on the round-trip + router.refresh() to come back.
   // Dragging a card already felt instant via Board's useOptimistic; this
@@ -127,11 +129,11 @@ export function StatusSelect({
     });
   }
 
-  // Checked here, before anything is sent, and the prompt stays open until
-  // the move actually saves — a bad link used to close the prompt and fail
-  // afterwards, leaving nowhere to fix it.
+  // The link is checked here, before anything is sent; then the prompt
+  // closes at once and the move goes through behind it (Abhishek, 4 Dec
+  // 2026). Refused, the prompt comes back saying why, with what was typed.
   async function confirmDialog() {
-    if (!pendingTo || submitting) return;
+    if (!pendingTo || working) return;
     const extra = extraFieldFor(pendingTo, workflow);
     const fields: Record<string, string> = {};
     if (extra) {
@@ -143,14 +145,22 @@ export function StatusSelect({
       if (!grade) return setError("Pick a grade for this video.");
       fields.grade = grade;
     }
+    const to = pendingTo;
     setError(null);
-    setSubmitting(true);
     if (fields.grade) onGrade?.(fields.grade);
-    const reason = await commit(pendingTo, fields);
-    if (reason && fields.grade) onGrade?.(null);
-    setSubmitting(false);
-    if (reason) return setError(reason);
     dialogRef.current?.close();
+    setWorking(true);
+    const reason = await commit(to, fields);
+    setWorking(false);
+    if (!reason) return;
+    if (fields.grade) onGrade?.(null);
+    reopen(to, reason);
+  }
+  // a move that went through behind a closed prompt and was refused
+  function reopen(to: TaskStatus, reason?: string) {
+    setPendingTo(to);
+    setError(reason ?? null);
+    dialogRef.current?.showModal();
   }
 
   // same escape as Dropdown: a board column scrolls its own cards, so an
@@ -217,14 +227,23 @@ export function StatusSelect({
                 // the grade goes with the delivery: without it the files were
                 // copied, then the move was refused for want of one
                 if (grading && !grade) return setError("Pick a grade for this video.");
-                offer.copy(files, async (driveLink) => {
-                  setInputValue(driveLink);
-                  if (grading) onGrade?.(grade);
-                  const reason = await commit(pendingTo!, { driveLink, ...(grading ? { grade } : {}) });
-                  if (reason && grading) onGrade?.(null);
-                  if (!reason) dialogRef.current?.close();
-                  return reason;
-                });
+                // the copy and the move go on behind a closed prompt; one that
+                // fails brings it back, the reason shown with the files
+                const to = pendingTo!;
+                dialogRef.current?.close();
+                setWorking(true);
+                offer
+                  .copy(files, async (driveLink) => {
+                    setInputValue(driveLink);
+                    if (grading) onGrade?.(grade);
+                    const reason = await commit(to, { driveLink, ...(grading ? { grade } : {}) });
+                    if (reason && grading) onGrade?.(null);
+                    return reason;
+                  })
+                  .then((done) => {
+                    setWorking(false);
+                    if (!done) reopen(to);
+                  });
               }}
             />
             {hasOffer && <p className="text-[12px] text-muted">Or, if you re-rendered it yourself:</p>}
@@ -256,10 +275,10 @@ export function StatusSelect({
               </button>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={working}
                 className={`btn disabled:opacity-60 ${hasOffer ? "btn-ghost" : "btn-glow"}`}
               >
-                {submitting ? "Saving…" : "Confirm"}
+                Confirm
               </button>
             </div>
           </form>
@@ -303,7 +322,7 @@ export function StatusSelect({
           className={`status-pop flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[optimisticStatus]}`}
         >
           {stageLabel(optimisticStatus, workflow)}
-          <ChevronDown size={11} />
+          {working ? <Loader2 size={11} className="animate-spin motion-reduce:animate-none" aria-label="Saving" /> : <ChevronDown size={11} />}
         </button>
         {open && position && (
           <div
@@ -355,7 +374,7 @@ export function StatusSelect({
         className="btn btn-sm btn-glow flex w-full min-w-0 items-center justify-between gap-1"
       >
         <span className="truncate">{stageLabel(optimisticStatus, workflow)}</span>
-        <ChevronDown size={13} className="shrink-0" />
+        {working ? <Loader2 size={13} className="shrink-0 animate-spin motion-reduce:animate-none" aria-label="Saving" /> : <ChevronDown size={13} className="shrink-0" />}
       </button>
       {open && position && (
         <div

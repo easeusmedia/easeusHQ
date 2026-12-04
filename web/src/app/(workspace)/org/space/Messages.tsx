@@ -802,21 +802,35 @@ export function Messages({
           </div>
         </section>
       </div>
-      {/* Approve all, in the window's own bottom row (LeadPeek) */}
+      {/* Approve all, in the window's own bottom row (LeadPeek): asked
+          first, as it marks every message ready to send (Abhishek, 4 Dec
+          2026); taking them all off again isn't */}
       {bar &&
         dueAll.length > 0 &&
         createPortal(
-          <button
-            type="button"
-            onClick={approveAll}
-            disabled={approvingAll}
-            aria-pressed={allApproved}
-            title={allApproved ? "All approved. Tap to undo." : `Approve ${toApprove.length === 1 ? "the 1 message" : `all ${toApprove.length} messages`} still waiting`}
-            className={`btn fade-in shrink-0 max-sm:order-2 ${allApproved ? "border-emerald-400/40! bg-emerald-400/15! text-emerald-300! hover:bg-emerald-400/20!" : "btn-ghost"}`}
-          >
-            <Check size={14} />
-            {allApproved ? "All approved" : "Approve all"}
-          </button>,
+          allApproved ? (
+            <button
+              type="button"
+              onClick={approveAll}
+              disabled={approvingAll}
+              aria-pressed
+              title="All approved. Tap to undo."
+              className="btn fade-in shrink-0 border-emerald-400/40! bg-emerald-400/15! text-emerald-300! hover:bg-emerald-400/20! max-sm:order-2"
+            >
+              <Check size={14} />
+              All approved
+            </button>
+          ) : (
+            <ConfirmButton
+              message={`Approve all ${toApprove.length === 1 ? "1 message" : `${toApprove.length} messages`} on this lead? Each one is marked ready to send, so make sure you've read them.`}
+              confirm="Approve all"
+              onConfirm={approveAll}
+              className="btn btn-ghost fade-in shrink-0 max-sm:order-2"
+            >
+              <Check size={14} />
+              Approve all
+            </ConfirmButton>
+          ),
           bar,
         )}
       <MessageLibrary

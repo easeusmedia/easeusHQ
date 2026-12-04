@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy, Loader2 } from "lucide-react";
 import { copyFrameioFileToDrive, frameioFilesFor, type DeliverableFile, type FileRef } from "./actions";
 import { Checkbox } from "./Checkbox";
 
@@ -45,12 +45,14 @@ export function useFrameioCopy(work: FileRef) {
   // delivered once they're all in Drive: a share holding a trailer and its
   // vertical format used to deliver on whichever was pressed, and the other
   // never went (Abhishek, 1 Dec 2026). deliver: why it failed, or null.
-  async function copy(files: DeliverableFile[], deliver: (driveLink: string) => Promise<string | null>) {
-    if (!files.length || copying.current) return;
+  // Resolves true once delivered, false if it wasn't (the reason is shown in the offer).
+  async function copy(files: DeliverableFile[], deliver: (driveLink: string) => Promise<string | null>): Promise<boolean> {
+    if (!files.length || copying.current) return false;
     copying.current = true;
     const failed = (why: string) => {
       copying.current = false;
       setFio((f) => ({ ...f, state: "ready", why }));
+      return false;
     };
     const urls: string[] = [];
     for (const [i, file] of files.entries()) {
@@ -65,6 +67,7 @@ export function useFrameioCopy(work: FileRef) {
     const reason = await deliver(driveLink);
     if (reason) return failed(reason);
     copying.current = false;
+    return true;
   }
 
   const pickFile = (id: string, on: boolean) =>
@@ -92,7 +95,11 @@ export function FrameioOffer({ offer, onCopy, disabled = false }: { offer: Retur
   const chosen = (fio.files ?? []).filter((f) => !several || fio.picked?.includes(f.id));
   return (
     <>
-      {fio.state === "loading" && <p className="text-xs text-muted">Looking on Frame.io…</p>}
+      {fio.state === "loading" && (
+        <p className="flex items-center gap-1.5 text-xs text-muted">
+          <Loader2 size={13} className="shrink-0 animate-spin motion-reduce:animate-none" /> Looking on Frame.io…
+        </p>
+      )}
       {/* why Frame.io has nothing to offer, so a broken connection isn't silent */}
       {fio.state === "unavailable" && fio.why && <p className="text-xs text-muted">Frame.io: {fio.why}</p>}
       {hasOffer && (
@@ -124,7 +131,7 @@ export function FrameioOffer({ offer, onCopy, disabled = false }: { offer: Retur
             disabled={disabled || fio.state !== "ready" || !chosen.length || chosen.some((f) => !f.ready)}
             className="btn btn-sm btn-glow w-full disabled:opacity-60"
           >
-            <Copy size={12} />
+            {fio.state === "copying" || fio.state === "copied" ? <Loader2 size={12} className="animate-spin motion-reduce:animate-none" /> : <Copy size={12} />}
             {fio.state === "copying"
               ? `Copying ${fio.step ? `${fio.step} ` : ""}to Drive…`
               : fio.state === "copied"
