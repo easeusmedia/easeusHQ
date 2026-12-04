@@ -27,6 +27,10 @@ test("a page reloads only for changes it shows", () => {
   assert.equal(showsChange("/home", "Message"), false);
   assert.equal(showsChange("/chat", "Message"), true);
   assert.equal(showsChange("/home", undefined), true);
+  // a PDF read: only the mail pages show it
+  assert.equal(showsChange("/email", "DocView"), true);
+  assert.equal(showsChange(board, "DocView"), false);
+  assert.equal(showsChange("/org/sales", "TrackedDoc"), false);
 });
 
 test("what happens outside the team is batched", async () => {

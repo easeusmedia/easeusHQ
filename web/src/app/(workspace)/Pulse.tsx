@@ -4,13 +4,15 @@ import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { emitPulse, type PulseData } from "./pulseStore";
 import { fromOutside, showsChange } from "./liveScope";
+import { showsMailLive, takeMailPatches } from "./liveMail";
 
 // Keeps an open tab current.
 //
 // Live: every write to a table the pages show sends a "changed" signal over
 // Supabase Realtime (scripts/realtime.ts), and the page refreshes a moment
 // after hearing one, if it shows that table (liveScope): a change made
-// anywhere shows everywhere it matters within about a second. A burst (a Notion sync) refreshes at most once every so often,
+// anywhere shows everywhere it matters within about a second. An email's
+// opens come with the signal and go straight onto the page (liveMail). A burst (a Notion sync) refreshes at most once every so often,
 // and a tab that isn't being looked at catches up when it's looked at.
 //
 // Behind that, every so often (only while visible, and on coming back to
@@ -120,8 +122,14 @@ export function Pulse({ live }: { live?: { url: string; key: string } | null }) 
         const client = new RealtimeClient(`${url}/realtime/v1`, { params: { apikey: key } });
         const channel = client
           .channel("hq-changes")
-          .on("broadcast", { event: "changed" }, (msg: { payload?: { table?: string } }) => {
+          .on("broadcast", { event: "changed" }, (msg: { payload?: { table?: string; mails?: unknown } }) => {
             const table = msg.payload?.table;
+            // an email's opens changing: straight onto the cards (liveMail),
+            // a reload only on a page that shows them otherwise
+            if (msg.payload?.mails) {
+              takeMailPatches(msg.payload.mails);
+              if (showsMailLive()) return;
+            }
             if (!showsChange(path.current, table)) return;
             if (fromOutside(table)) outside ??= setTimeout(refreshNow, OUTSIDE_MS);
             else pending ??= setTimeout(refreshNow, 250);

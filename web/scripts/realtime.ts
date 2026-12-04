@@ -3,12 +3,13 @@
 // soon as it hears one (see Pulse.tsx). Idempotent; run it again after
 // adding a table, or on a new database:
 //
-//   node --env-file=.env scripts/run.cjs scripts/realtime.ts
+//   node --env-file=.env scripts/run.cjs scripts/realtime.ts [--live]
 //
 // It also closes the database to Supabase's public key. The app talks to
 // Postgres directly as its owner and never through Supabase's API, and the
 // public key has to reach the browser for the live signal, so the key must
 // not be able to read or write a single table.
+import "./live";
 import { prisma } from "@/lib/prisma";
 
 // Written to constantly in the background, or always alongside a change
@@ -25,9 +26,12 @@ const NEW_ROWS: Record<string, string> = { MailMessage: "true", TrackedMail: "tr
 // An open or click signals once it's counted, as its email's numbers change
 // (lib/mailTrack.ts refresh): signalling on the raw event (MailEvent, now
 // quiet) refreshed pages before the count moved, so they showed the old one.
-const CHANGED_ROWS: Record<string, string> = {
-  TrackedMail: `exists (select 1 from old_rows o where o.id = new_rows.id and (o.opens, o.clicks, o."repliedAt", o."bouncedAt") is distinct from (new_rows.opens, new_rows.clicks, new_rows."repliedAt", new_rows."bouncedAt"))`,
-};
+// The signal carries each email's new opens (Abhishek, 4 Dec 2026: "why
+// can't we just update it live?"), so the boards and Sales home put them on
+// the cards without reloading (liveMail.ts). Under a key, never the email's
+// id: that's in its pixel's and links' addresses, and anyone with the public
+// key hears the line (org/space/data.ts mailKey).
+const MAIL_CHANGED = "TrackedMail";
 
 const run = (sql: string) => prisma.$executeRawUnsafe(sql);
 
@@ -69,7 +73,27 @@ await run(`
   exception when others then
     return null;
   end $$`);
+// a tracked email's numbers changing: which, and their new opens (at most
+// 50 at once; more, and the pages reload as for any change)
+await run(`
+  create or replace function public.hq_mail_changed() returns trigger
+  language plpgsql security definer set search_path = '' as $$
+  declare n int; mails jsonb;
+  begin
+    select count(*)::int, jsonb_agg(jsonb_build_object('k', left(md5(r.id), 12), 'opens', r.opens, 'bounced', r."bouncedAt" is not null, 'at', floor(extract(epoch from clock_timestamp()) * 1000)))
+      into n, mails
+    from new_rows r join old_rows o on o.id = r.id
+    where (o.opens, o.clicks, o."repliedAt", o."bouncedAt") is distinct from (r.opens, r.clicks, r."repliedAt", r."bouncedAt");
+    if n > 0 then
+      perform nextval('public.hq_change_seq');
+      perform realtime.send(case when n <= 50 then jsonb_build_object('table', tg_table_name, 'mails', mails) else jsonb_build_object('table', tg_table_name) end, 'changed', 'hq-changes', false);
+    end if;
+    return null;
+  exception when others then
+    return null;
+  end $$`);
 await run(`revoke all on sequence public.hq_change_seq from anon, authenticated`);
+await run(`revoke all on function public.hq_mail_changed() from public, anon, authenticated`);
 await run(`revoke all on function public.hq_changed() from public, anon, authenticated`);
 await run(`revoke all on function public.hq_changed_new() from public, anon, authenticated`);
 
@@ -88,8 +112,8 @@ for (const { name } of tables) {
   await run(`drop trigger if exists hq_changed_rows on "${name}"`);
   if (NEW_ROWS[name]) {
     await run(`create trigger hq_changed after insert on "${name}" referencing new table as new_rows for each statement execute function public.hq_changed_new(${`'${NEW_ROWS[name].replace(/'/g, "''")}'`})`);
-    if (CHANGED_ROWS[name])
-      await run(`create trigger hq_changed_rows after update on "${name}" referencing old table as old_rows new table as new_rows for each statement execute function public.hq_changed_new(${`'${CHANGED_ROWS[name].replace(/'/g, "''")}'`})`);
+    if (name === MAIL_CHANGED)
+      await run(`create trigger hq_changed_rows after update on "${name}" referencing old table as old_rows new table as new_rows for each statement execute function public.hq_mail_changed()`);
     continue;
   }
   // a person's record, but not the "seen at" every open tab bumps

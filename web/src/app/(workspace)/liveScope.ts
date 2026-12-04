@@ -6,7 +6,9 @@
 // something it shows changes.
 
 // the Sales team's constant writes: only the lead boards and the mail pages show them
-const SALES = new Set(["Lead", "LeadEvent", "TrackedMail", "MailMessage", "SentMessage", "StageMessage", "BoardStage", "BoardField", "FieldOption", "TrackedDoc", "DocView"]);
+const SALES = new Set(["Lead", "LeadEvent", "TrackedMail", "MailMessage", "SentMessage", "StageMessage", "BoardStage", "BoardField", "FieldOption"]);
+// tracked PDFs and their readings: only the mail pages show them (lib/docTrack)
+const DOCS = new Set(["TrackedDoc", "DocView"]);
 // the work's: never on a lead board or a mail page
 const WORK = new Set(["Task", "WorkTask", "TaskShare", "TaskTag", "TaskDateChange", "Project", "ProjectAsset", "Deliverable", "PerformanceEntry", "Feedback", "FeedbackSnapshot", "_TaskToTaskTag", "_TaskTagToWorkTask", "_ProjectAssetToTaskTag"]);
 
@@ -21,7 +23,9 @@ export function showsChange(path: string, table: string | undefined): boolean {
   if (!table) return true;
   if (table === "Message") return /^\/chat(\/|$)/.test(path);
   // leads: Sales home, a department's portals and boards, and the mail pages
-  const sales = /^\/org\/sales(\/|$)/.test(path) || /^\/org\/[^/]+\/./.test(path) || /^\/(email|mail-tracker)(\/|$)/.test(path);
+  const mail = /^\/(email|mail-tracker)(\/|$)/.test(path);
+  if (DOCS.has(table)) return mail;
+  const sales = /^\/org\/sales(\/|$)/.test(path) || /^\/org\/[^/]+\/./.test(path) || mail;
   // the map and any other department's own page show a bit of everything
   // (Production's is its board: the work)
   if (!sales && /^\/org(\/[^/]+)?\/?$/.test(path) && !/^\/org\/production\/?$/.test(path)) return true;

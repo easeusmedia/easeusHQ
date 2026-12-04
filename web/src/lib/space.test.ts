@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { podcastName, emailStarts, stampEmails, facetLabel, leadingFacet, cleanValue, DREAM_156, fillParts, fillText, readEdit, isFilled, leadVars, messageGroups, messagePhases, optionLabel, dayOf, dayPlatform, defaultMessage, markedOn, moveNeedsReason, outreachStats, reachedByDay, reachOutCounts, reachOutDays, readMarks, requestDay, draftKey, keepDay, handleOf, linkName, openerIndex, preparedFor, sequenceTabs, shownDraftKey, stageSections, tracksOutreach, withMark, type Contact, type Marks, type Platform, uniqueSlug, variablesIn, facets, parseAmount, passesFacets, approvalIn, approvalKey, approvalKeys, approvalsMissing, dayLeft, pinnedPages, togglePagePin, needsApprovals, personOpeners, openerOwn, unapprovedLines, unapprovedText, varsFor, dayOff, chosenFor, misfitsOpens, stageVersions, dueReminders, isParts, roleOf, replyCount, replyKeys, REPLY_KEY } from "./space.ts";
+import { podcastName, emailStarts, stampEmails, facetLabel, leadingFacet, cleanValue, DREAM_156, fillParts, fillText, readEdit, isFilled, leadVars, messageGroups, messagePhases, optionLabel, dayOf, dayPlatform, defaultMessage, markedOn, moveNeedsReason, outreachStats, reachedByDay, reachOutCounts, reachOutDays, readMarks, requestDay, draftKey, keepDay, handleOf, linkName, openerIndex, preparedFor, sequenceTabs, shownDraftKey, stageSections, tracksOutreach, withMark, type Contact, type Marks, type Platform, uniqueSlug, variablesIn, facets, parseAmount, passesFacets, approvalIn, approvalKey, approvalKeys, approvalsMissing, dayLeft, pinnedPages, togglePagePin, needsApprovals, personOpeners, openerOwn, unapprovedLines, unapprovedText, varsFor, dayOff, chosenFor, misfitsOpens, stageVersions, dueReminders, isParts, roleOf, replyCount, replyKeys, REPLY_KEY, mailOpens, liveEmail, type MailPatch } from "./space.ts";
 
 const order = ["shortlist", "day1", "day2", "day3", "dead"].map((id) => ({ id, name: id }));
 
@@ -817,4 +817,25 @@ test("a lead's podcast name shows only when it isn't the lead's own", () => {
   assert.equal(podcastName({ title: "Provocations", vars: { Podcast: "provocations" } }), null);
   assert.equal(podcastName({ title: "Provocations", vars: {} }), null);
   assert.equal(podcastName({ title: "Provocations", vars: { Podcast: "  " } }), null);
+});
+
+test("email opens come in live, and never undo newer data", () => {
+  const mails = [
+    { k: "a", to: "a@x.co", by: "Asha", opens: 1, bounced: false },
+    { k: "b", to: "b@x.co", by: "Ben", opens: 0, bounced: false },
+  ];
+  const lead = { id: "l", email: { sent: true, tracked: true, ...mailOpens(mails, false), replied: null, mails, at: 1000 } };
+  assert.deepEqual(lead.email.openedBy, [{ by: "Asha", address: "a@x.co", opens: 1 }]);
+  const live = (...list: MailPatch[]) => liveEmail(lead, new Map(list.map((p) => [p.k, p])));
+  // Ben opens it: both named, most first
+  const next = live({ k: "b", opens: 3, bounced: false, at: 2000 });
+  assert.equal(next.email.opens, 4);
+  assert.deepEqual(next.email.openedBy.map((o) => [o.by, o.opens]), [["Ben", 3], ["Asha", 1]]);
+  // from before it was read, someone else's email, or no change: the same lead
+  assert.equal(live({ k: "b", opens: 3, bounced: false, at: 900 }), lead);
+  assert.equal(live({ k: "z", opens: 3, bounced: false, at: 2000 }), lead);
+  assert.equal(live({ k: "a", opens: 1, bounced: false, at: 2000 }), lead);
+  // an open taken back (one of us looking), and a bounce with nothing opened
+  assert.equal(live({ k: "a", opens: 0, bounced: false, at: 2000 }).email.openedBy.length, 0);
+  assert.equal(live({ k: "a", opens: 0, bounced: true, at: 2000 }).email.bounced, true);
 });

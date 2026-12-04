@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Avatar } from "../TaskCard";
 import { tracksOutreach, type FieldData, type LeadData, type StageData } from "@/lib/space";
 import { LeadCard } from "./space/LeadCard";
+import { useLiveEmail } from "../liveMail";
 import { COLUMN, QUIET_ROW, StageHead, STAGE_ROW } from "./ReachOuts";
 
 // a lead's own board, for its card
@@ -25,6 +26,8 @@ const SHOWN = 5;
 export function PersonReplies({ people, boards }: { people: ReplyPerson[]; boards: Record<string, ReplyBoard> }) {
   const router = useRouter();
   const [open, setOpen] = useState<Set<string>>(new Set());
+  // email opens as they come in (liveMail)
+  const live = useLiveEmail();
   return people.map((p) => {
     const total = p.columns.reduce((n, c) => n + c.count, 0);
     return (
@@ -51,7 +54,7 @@ export function PersonReplies({ people, boards }: { people: ReplyPerson[]; board
                       {shown.map(({ lead, boardId, href }) => (
                         <LeadCard
                           key={lead.id}
-                          lead={lead}
+                          lead={live(lead)}
                           board={{ ...boards[boardId], messages: [] }}
                           onOpen={(id) => router.push(`${href}&lead=${id}`)}
                           tracks={tracksOutreach(boards[boardId].stages, lead)}

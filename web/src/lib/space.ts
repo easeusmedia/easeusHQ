@@ -109,6 +109,44 @@ export type CountValue = { n: number | null; remark: string };
 export type FieldValue = string[] | CountValue | Contact[] | LinkValue[] | boolean | string | null;
 
 // ---- What travels to the client ----
+// One tracked email on a lead: k, its key on the live line (org/space/data.ts mailKey), who
+// it went to (and their name), its opens, and whether it bounced
+export type TrackedSend = { k: string; to: string; by: string; opens: number; bounced: boolean };
+// A tracked email's opens as they change, sent straight to open pages
+// (scripts/realtime.ts): at, when (ms), so an older one never undoes newer data
+export type MailPatch = { k: string; opens: number; bounced: boolean; at: number };
+
+// A lead's email opens from its tracked emails: the total, who opened (each
+// contact's emails' opens, one email per contact, most first), and whether
+// it bounced (nothing opened or written back). The board works them out
+// with this, and open pages again with each live change (liveEmail).
+export function mailOpens(mails: TrackedSend[], replied: boolean) {
+  const opens = mails.reduce((n, t) => n + t.opens, 0);
+  const openedBy = [...new Set(mails.map((t) => t.to))]
+    .map((address) => {
+      const to = mails.filter((t) => t.to === address);
+      return { by: to[0].by, address, opens: to.reduce((n, t) => n + t.opens, 0) };
+    })
+    .filter((o) => o.opens > 0)
+    .sort((a, b) => b.opens - a.opens);
+  return { opens, openedBy, bounced: !replied && !opens && mails.some((t) => t.bounced) };
+}
+
+// The lead with the live changes to its emails' opens that came after it was
+// read; the same lead when there are none (so what's worked out from it keeps)
+export function liveEmail<L extends { email: LeadData["email"] }>(lead: L, patches: ReadonlyMap<string, MailPatch>): L {
+  const { mails, at = 0 } = lead.email;
+  if (!mails?.length || !patches.size) return lead;
+  let changed = false;
+  const next = mails.map((t) => {
+    const p = patches.get(t.k);
+    if (!p || p.at <= at || (p.opens === t.opens && p.bounced === t.bounced)) return t;
+    changed = true;
+    return { ...t, opens: p.opens, bounced: p.bounced };
+  });
+  return changed ? { ...lead, email: { ...lead.email, mails: next, ...mailOpens(next, !!lead.email.replied) } } : lead;
+}
+
 export type OptionData = { id: string; name: string; color: string };
 export type FieldData = { id: string; name: string; kind: FieldKind; onCard: boolean; required: boolean; options: OptionData[]; pins: string[] };
 export type StageData = { id: string; name: string; color: string; role?: string | null };
@@ -132,7 +170,8 @@ export type LeadData = {
   // opened, its first reply (on the day it was at then), and whether its
   // email bounced (and nothing came back)
   // (and who opened: each contact whose email was, how often)
-  email: { sent: boolean; tracked: boolean; opens: number; openedBy: { by: string; address: string; opens: number }[]; replied: (Mark & { by: string; address: string }) | null; bounced: boolean };
+  // (mails: its tracked emails, for opens that arrive live; at: when read)
+  email: { sent: boolean; tracked: boolean; opens: number; openedBy: { by: string; address: string; opens: number }[]; replied: (Mark & { by: string; address: string }) | null; bounced: boolean; mails?: TrackedSend[]; at?: number };
   // Instagram and LinkedIn, marked by hand
   marks: Marks;
   // the platforms it has been reached on (reachedOn)

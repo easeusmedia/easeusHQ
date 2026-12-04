@@ -21,6 +21,7 @@ import { chip } from "../../chip";
 import { setParam } from "../../urlState";
 import { InstagramIcon, LinkedinIcon } from "../../PlatformIcon";
 import { TrackerChip } from "../../TrackerChip";
+import { useLiveEmail } from "../../liveMail";
 
 type View = "board" | "list" | "table";
 type Prefs = { view: View; hideEmpty: boolean; platform: Platform | "all" };
@@ -105,6 +106,8 @@ export function PortalView({
     return () => window.removeEventListener("easeus:undo", reset);
   }, []);
   const [trackError, setTrackError] = useState<string | null>(null);
+  // email opens as they come in (liveMail)
+  const live = useLiveEmail();
   async function track(id: string, change: MarkChange) {
     const before = tracked[id];
     setTrackError(null);
@@ -184,7 +187,7 @@ export function PortalView({
   }
 
   const q = query.trim();
-  const leads = board.leads.map((l) => (tracked[l.id] ? { ...l, marks: tracked[l.id] } : l));
+  const leads = board.leads.map((l) => live(tracked[l.id] ? { ...l, marks: tracked[l.id] } : l));
   // what the board's leads can be filtered on, and the values ticked (only
   // those some lead still has)
   const groups = facets(leads, board.fields);

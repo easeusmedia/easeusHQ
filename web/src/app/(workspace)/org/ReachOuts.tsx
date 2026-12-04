@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { PrefetchLink as Link } from "@/app/(workspace)/PrefetchLink";
 import { toneOf, tracksOutreach, type FieldData, type LeadData, type StageData } from "@/lib/space";
 import { LeadCard } from "./space/LeadCard";
+import { useLiveEmail } from "../liveMail";
 
 // One outreach board with reach outs going on: its days, the leads on each
 // (the latest to arrive first, five of them), as the board itself shows them
@@ -46,6 +47,8 @@ export function StageHead({ stage, count }: { stage: Pick<StageData, "name" | "c
 // Show more opens the board.
 export function ReachOuts({ boards }: { boards: ReachOutBoard[] }) {
   const router = useRouter();
+  // email opens as they come in (liveMail)
+  const live = useLiveEmail();
   if (!boards.length)
     return (
       <section className="rounded-2xl border border-white/[0.07] bg-foreground/[0.02] px-4 py-3">
@@ -75,7 +78,7 @@ export function ReachOuts({ boards }: { boards: ReachOutBoard[] }) {
                       <StageHead stage={c.stage} count={c.count} />
                       <div className="flex min-h-24 min-w-0 flex-col gap-2">
                         {c.leads.map((l) => (
-                          <LeadCard key={l.id} lead={l} board={board} onOpen={(id) => router.push(`${b.href}&lead=${id}`)} tracks={tracksOutreach(b.stages, l)} />
+                          <LeadCard key={l.id} lead={live(l)} board={board} onOpen={(id) => router.push(`${b.href}&lead=${id}`)} tracks={tracksOutreach(b.stages, l)} />
                         ))}
                         {c.count > c.leads.length && (
                           <Link href={b.href} className={QUIET_ROW}>
