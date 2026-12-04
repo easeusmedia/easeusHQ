@@ -44,9 +44,8 @@ export function StageTrail({ logs }: { logs: TrailEntry[] | null }) {
         const change = parseStageChange(log.action);
         const stage = change ? STAGE[change.to as TaskStatus] : undefined;
         const last = i === logs.length - 1;
-        // a stage Notion set is Notion's, not the person who pressed sync;
-        // one moved from the client's comments, Frame.io's (lib/clientChangesCheck)
-        const who = change?.fromNotion ? "Notion" : change?.fromFrameio ? "Frame.io" : log.actorName;
+        // a stage Notion set is Notion's, not the person who pressed sync
+        const who = change?.fromNotion ? "Notion" : log.actorName;
 
         return (
           <li key={i}>
@@ -80,7 +79,7 @@ export function StageTrail({ logs }: { logs: TrailEntry[] | null }) {
                 </div>
                 <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted">
                   {change && <span className="shrink-0">from {stageName(change.from)} ·</span>}
-                  {!change?.fromNotion && !change?.fromFrameio && <Avatar name={log.actorName} size={16} presence={false} />}
+                  {!change?.fromNotion && <Avatar name={log.actorName} size={16} presence={false} />}
                   <span className="truncate">{who}</span>
                 </p>
               </div>

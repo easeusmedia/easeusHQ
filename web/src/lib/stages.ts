@@ -113,10 +113,6 @@ export function stageMeaning(status: TaskStatus, workflow?: string | null): stri
 // and the reading of that mark live here, together, rather than as four
 // string tests scattered across the places that read the log.
 const FROM_NOTION = " (from Notion)";
-// A move the app made itself from the client's Frame.io comments
-// (lib/clientChangesCheck): not the person it's logged under, so marked too
-const FROM_FRAMEIO = " (from Frame.io)";
-export const clientChangeAction = () => `sent_for_client_approval → revision_requested${FROM_FRAMEIO}`;
 
 export function stageChangeAction(from: string, to: string, fromNotion = false): string {
   return `${from} → ${to}${fromNotion ? FROM_NOTION : ""}`;
@@ -134,12 +130,10 @@ export function parseDateChange(action: string): { kind: DateKind; from: string 
   return m ? { kind: m[1] as DateKind, from: m[2] || null, to: m[3] || null } : null;
 }
 
-export function parseStageChange(action: string): { from: string; to: string; fromNotion: boolean; fromFrameio: boolean } | null {
+export function parseStageChange(action: string): { from: string; to: string; fromNotion: boolean } | null {
   const fromNotion = action.endsWith(FROM_NOTION);
-  const fromFrameio = action.endsWith(FROM_FRAMEIO);
-  const bare = fromNotion ? action.slice(0, -FROM_NOTION.length) : fromFrameio ? action.slice(0, -FROM_FRAMEIO.length) : action;
-  const [from, to] = bare.split(" → ");
-  return from && to ? { from, to, fromNotion, fromFrameio } : null;
+  const [from, to] = (fromNotion ? action.slice(0, -FROM_NOTION.length) : action).split(" → ");
+  return from && to ? { from, to, fromNotion } : null;
 }
 
 // Did a person here move this task, as opposed to a sync copying Notion?

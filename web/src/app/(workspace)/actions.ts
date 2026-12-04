@@ -9,7 +9,9 @@ import { dayOf } from "@/lib/editorKpi";
 import { assigneeWhere, canAssign, canEditTag, effectiveRole, isFounder, setsUp } from "@/lib/scope";
 import { getViewer } from "@/lib/viewer";
 import { countTickAt, countTickInGrace, deleteForGood, departmentFromWords, frozenFor, recordDateChange } from "@/lib/taskTrack";
+import { randomUUID } from "node:crypto";
 import { withUndo } from "@/lib/undo";
+import { reviseTask } from "@/lib/clientChangesCheck";
 import { kindInTitle } from "@/lib/department";
 import { createInNotion, pushesToNotion, updateInNotion } from "@/lib/notionPush";
 import { matchClient } from "@/lib/notionMapping";
@@ -218,7 +220,7 @@ export async function placeTask(tagIds: string[], assignedToId: string | null, r
 // review link when it's Frame.io's, which is never a final file
 const oneLink = (link: string | null) => (!link ? {} : finalLink(link) ? { driveLink: link } : { frameioLink: link });
 
-type StatusChangeExtras = { frameioLink?: string; driveLink?: string; reviewNotes?: string; sortOrder?: number; grade?: string };
+type StatusChangeExtras = { frameioLink?: string; driveLink?: string; reviewNotes?: string; sortOrder?: number; grade?: string; revisionId?: string };
 
 // Returns {error} instead of throwing — moveTask/reorderTask are called
 // directly from client code (not a <form action>), and a thrown Server
@@ -266,6 +268,14 @@ async function changeStatus(taskId: string, to: TaskStatus, extras: StatusChange
     if (toReview && !frameioLink && !task.frameioLink && (video || (!driveLink && !task.driveLink))) {
       return { error: `Add the ${video ? "Frame.io" : "final or Drive"} link before sending this for approval.` };
     }
+    // the client's changes (Abhishek, 4 Dec 2026): what went to them stays
+    // done, and a new task revises it, with its file and Frame.io link
+    if (task.status === "sent_for_client_approval" && to === "revision_requested") {
+      const made = await reviseTask(taskId, { notes: extras.reviewNotes?.trim() || null, actorId: actingUserId, newId: extras.revisionId });
+      if (!made) return { error: "This has been revised already." };
+      revalidatePath("/board");
+      return { success: true };
+    }
     // the quality inspection grades a video on first review: the first time
     // core moves it on from Sent for approval (lib/videoScore.ts)
     const grading = needsGrade(task, to, actingRole) && !ownTick;
@@ -305,7 +315,9 @@ async function changeStatus(taskId: string, to: TaskStatus, extras: StatusChange
 // called directly (not via a form) — both the StatusSelect dropdown and
 // dragging a card call this exact same function, so they behave identically
 export async function moveTask(taskId: string, to: TaskStatus, extras: StatusChangeExtras = {}): Promise<TaskFormState> {
-  return withUndo([{ kind: "task", id: taskId }], () => changeStatus(taskId, to, extras));
+  // a revision it may make (changeStatus), named ahead so undo takes it away too
+  const revisionId = randomUUID();
+  return withUndo([{ kind: "task", id: taskId }, { kind: "task", id: revisionId }], () => changeStatus(taskId, to, { ...extras, revisionId }));
 }
 
 // the tick on Home and My tasks: done (Delivered) in one tap

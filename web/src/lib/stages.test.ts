@@ -1,19 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardLink, clientChangeAction, dateChangeAction, movedByHand, parseDateChange, parseStageChange, stageChangeAction } from "./stages.ts";
+import { cardLink, dateChangeAction, movedByHand, parseDateChange, parseStageChange, stageChangeAction } from "./stages.ts";
 
 test("a stage change survives a round trip, with or without Notion's mark", () => {
   assert.equal(stageChangeAction("queued", "editing"), "queued → editing");
   assert.equal(stageChangeAction("queued", "editing", true), "queued → editing (from Notion)");
-  assert.deepEqual(parseStageChange("queued → editing"), { from: "queued", to: "editing", fromNotion: false, fromFrameio: false });
+  assert.deepEqual(parseStageChange("queued → editing"), { from: "queued", to: "editing", fromNotion: false });
   assert.deepEqual(parseStageChange(stageChangeAction("editing", "sent_for_approval", true)), {
     from: "editing",
     to: "sent_for_approval",
     fromNotion: true,
-    fromFrameio: false,
   });
-  // the client's changes, moved by the app from their Frame.io comments
-  assert.deepEqual(parseStageChange(clientChangeAction()), { from: "sent_for_client_approval", to: "revision_requested", fromNotion: false, fromFrameio: true });
 });
 
 test("anything that isn't a stage change parses as nothing", () => {
