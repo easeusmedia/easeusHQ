@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { handleRpc } from "./protocol";
 import { INFO, salesTools } from "./tools";
 import { touchKey, viewerForKey } from "./keys";
-import { originOf } from "./oauth";
+import { MCP_PATH, originOf } from "./oauth";
 import { runAs } from "@/lib/viewer";
+import { isFounder } from "@/lib/scope";
 
 type KeyViewer = NonNullable<Awaited<ReturnType<typeof viewerForKey>>>;
 
@@ -19,8 +20,15 @@ export async function answerMcp(request: Request, viewer: KeyViewer): Promise<Re
   const { connectionId, lastUsedAt, ...acting } = viewer;
   const origin = originOf(request.headers);
   // whose this is, on every tool too, as not every Claude reads the instructions:
-  // people sharing a Claude account each have their own connected
-  const whose = `${acting.name.replace(/ via Claude$/, "")}'s Easeus HQ. If someone else's is connected too, use the one that belongs to whoever is asking. If you don't know who that is, ask before using either.`;
+  // people sharing a Claude account each have their own connected. A shared
+  // account reaches the connector whoever is at the computer, and nothing
+  // here can tell who that is (Abhishek, 7 Dec 2026: Pankaj's leads went in
+  // as Vivek's, with only Vivek's connected), so below Level 1 Claude makes
+  // sure first.
+  const name = acting.name.replace(/ via Claude$/, "");
+  const whose = isFounder(acting)
+    ? `${name}'s Easeus HQ. If someone else's is connected too, use the one that belongs to whoever is asking. If you don't know who that is, ask before using either.`
+    : `${name}'s Easeus HQ: everything done here is done as ${name}. Before the first change in a chat, make sure you're working for ${name}; if the chat hasn't made that clear, ask. If someone else's is connected too, use the one that belongs to whoever is asking. For anyone else with none of their own, don't use this: they add their own in Claude (Settings › Connectors › Add custom connector) at ${origin}${MCP_PATH}/u/<their Easeus HQ email before the @> (their Account window in Easeus HQ shows it) and sign in with their own Easeus HQ email and password.`;
   const tools = salesTools(acting, origin).map((t) => ({ ...t, description: `${whose} ${t.description}` }));
   const info = { ...INFO, instructions: `${whose}\n${INFO.instructions}`, icons: [{ src: `${origin}/app-icon-512.png`, mimeType: "image/png", sizes: ["512x512"] }], websiteUrl: origin };
   const answer = await runAs(acting, () => handleRpc(body, tools, info));
