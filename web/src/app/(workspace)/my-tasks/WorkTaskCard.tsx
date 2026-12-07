@@ -16,6 +16,7 @@ import type { WorkTaskLink, WorkTaskAttachment } from "./actions";
 import { dueState } from "@/lib/due";
 import { useFrozen } from "../FrozenTasks";
 import { warmTask } from "../taskWarm";
+import { isGeneral } from "@/lib/projectOrder";
 
 export type WorkTaskCardData = {
   id: string;
@@ -123,7 +124,7 @@ export function WorkTaskCard({
         )}
         {/* room on the right for the corner delete */}
         <p className="min-w-0 truncate pr-7 text-xs text-muted">
-          {task.project ? `${task.project.client.name} · ${task.project.name}` : "Own work"}
+          {task.project ? [task.project.client.name, isGeneral(task.project) ? null : task.project.name].filter(Boolean).join(" · ") : "Own work"}
         </p>
         <p className="font-medium leading-snug">{task.title}</p>
 

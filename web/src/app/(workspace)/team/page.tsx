@@ -17,6 +17,7 @@ import { displayTeam } from "@/lib/teams";
 import { periodFrom } from "@/lib/editorKpi";
 import { loadPerformance } from "../performance/data";
 import { summaryFacts } from "../performance/shared";
+import { projectLabel } from "@/lib/projectOrder";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +120,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
         status: STAGE[t.status].label,
         pill: STAGE[t.status].pill,
         client: t.project.client.name,
-        project: t.project.name || t.project.type,
+        project: projectLabel(t.project),
         tags: [] as string[],
         due: dueOf(t.dueDate),
       })),
@@ -132,7 +133,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
         status: WORK_TASK_STAGE[t.status].label,
         pill: WORK_TASK_STAGE[t.status].pill,
         client: t.project?.client.name ?? null,
-        project: t.project ? t.project.name || t.project.type : null,
+        project: projectLabel(t.project),
         tags: t.tags.map((x) => x.name),
         due: dueOf(t.dueDate),
       })),

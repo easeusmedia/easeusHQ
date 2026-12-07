@@ -7,6 +7,7 @@ import { chip } from "./chip";
 import { TaskTagPicker, type TaskTagOption } from "./TaskTagPicker";
 import { topLayer, useCloseOnScroll, usePopover } from "./popover";
 import { NEW_PROJECT, NEW_PROJECT_OPTION, type useNewProject } from "./useNewProject";
+import { isGeneral } from "@/lib/projectOrder";
 
 // The pieces both new-task composers are built from — the board's (client
 // work) and My tasks' (everyone's own work) — so the two read and behave as
@@ -42,7 +43,7 @@ export function ProjectChip({
         value={value}
         placeholder="Project"
         search={{ recent: 3, placeholder: "Find a project…" }}
-        options={[...(canCreate ? [NEW_PROJECT_OPTION] : []), ...projects.map((p) => ({ value: p.id, label: p.name }))]}
+        options={[...(canCreate ? [NEW_PROJECT_OPTION] : []), ...projects.filter((p) => !isGeneral(p)).map((p) => ({ value: p.id, label: p.name }))]}
         onChange={(id) => (id === NEW_PROJECT ? newProject.start() : onChange(id))}
       />
     );

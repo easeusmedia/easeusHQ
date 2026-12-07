@@ -5,6 +5,7 @@ import { ALL_STATUSES, type Role, type TaskStatus } from "@/lib/workflow";
 import type { TaskCardData } from "../TaskCard";
 import type { TaskTagOption } from "../TaskTagPicker";
 import { WorkTaskRow, type ClientWorkTask } from "./ClientWorkTasks";
+import { projectLabel } from "@/lib/projectOrder";
 
 // Everything in flight for this client, in one list.
 //
@@ -60,7 +61,7 @@ export function ClientOngoing({
         <TaskRow
           task={task}
           clientName={clientName}
-          subtitle={task.project.name || task.project.type}
+          subtitle={projectLabel(task.project) ?? ""}
           editors={editors}
           projects={projects}
           actingUserId={actingUserId}

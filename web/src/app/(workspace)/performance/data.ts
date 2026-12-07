@@ -3,6 +3,7 @@ import { LIVE_TASK } from "@/lib/workflow";
 import { dayOf } from "@/lib/editorKpi";
 import { summarise } from "@/lib/videoScore";
 import { loadVideoScoring, scoreVideos, type ScoredVideo } from "@/lib/videoScores";
+import { projectLabel } from "@/lib/projectOrder";
 
 export { loadVideoScoring };
 export type { ScoredVideo };
@@ -98,7 +99,7 @@ const toRow = (e: EntryRecord, repeated: Set<string>): FeedbackRow => ({
   clientId: e.clientId,
   clientName: e.client?.name ?? null,
   projectId: e.projectId,
-  projectName: e.project ? e.project.name || e.project.type : null,
+  projectName: projectLabel(e.project),
   fromClient: e.fromClient,
   source: e.source,
   by: e.by ?? e.loggedBy?.name ?? null,

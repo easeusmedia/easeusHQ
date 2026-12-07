@@ -16,6 +16,7 @@ import {
   type GroupBy,
   type HistoryItem,
 } from "@/lib/history";
+import { projectLabel } from "@/lib/projectOrder";
 
 // The spreadsheet behind History's Export button: the same work, under the
 // same filters and the same grouping as whatever is on screen. A detailed
@@ -91,7 +92,7 @@ export async function GET(request: Request) {
     person: t.assignedTo?.name ?? "Unassigned",
     team: t.assignedTo ? displayTeam(t.assignedTo)?.name ?? null : null,
     client: t.project?.client.name ?? null,
-    project: t.project ? t.project.name || t.project.type : null,
+    project: projectLabel(t.project),
     tags: t.tags.map((x) => x.name),
     createdAt: t.createdAt,
     startedAt: kind === "client" ? startedAt(t.id) : null,

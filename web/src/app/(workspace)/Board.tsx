@@ -16,6 +16,7 @@ import type { TaskTagOption } from "./TaskTagPicker";
 import { closeOnBackdrop } from "./dialog";
 import { GradePicker } from "./GradePicker";
 import { needsGrade } from "@/lib/videoScore";
+import { projectLabel } from "@/lib/projectOrder";
 
 export type Column = { status: TaskStatus; label: string; dot: string };
 
@@ -371,7 +372,7 @@ export function Board({
               <TaskRow
                 task={task}
                 clientName={task.project.client.name}
-                subtitle={`${task.project.client.name} · ${task.project.name || task.project.type}`}
+                subtitle={[task.project.client.name, projectLabel(task.project)].filter(Boolean).join(" · ")}
                 editors={editors}
                 projects={projects}
                 actingUserId={actingUserId}

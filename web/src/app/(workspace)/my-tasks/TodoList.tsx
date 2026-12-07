@@ -22,6 +22,7 @@ import { useFrozen } from "../FrozenTasks";
 import { graceDue } from "@/lib/overdue";
 import { useDriveLinkPrompt } from "../DriveLinkPrompt";
 import { warmTask } from "../taskWarm";
+import { isGeneral, projectLabel } from "@/lib/projectOrder";
 
 export type TodoKind = { id: string; name: string; workflow: string; clientFacing: boolean; department: string | null };
 // changed: when a to-do was really ticked (one in its 3 PM grace is finished, `at`, the day before)
@@ -56,7 +57,7 @@ function itemsOf(todos: WorkTaskCardData[], tasks: TaskCardData[]): Item[] {
       ...graceDue(t.dueDate, t.createdAt),
       delivery: null,
       client: t.project?.client.name ?? null,
-      project: t.project?.name ?? null,
+      project: t.project && !isGeneral(t.project) ? t.project.name : null,
       tag: t.tags[0]?.name ?? null,
       person: t.assignedTo?.name ?? null,
       todo: t,
@@ -69,7 +70,7 @@ function itemsOf(todos: WorkTaskCardData[], tasks: TaskCardData[]): Item[] {
       ...graceDue(t.dueDate ? dayOf(new Date(t.dueDate)) : null, t.createdAt),
       delivery: t.deliveryDate ? dayOf(new Date(t.deliveryDate)) : null,
       client: t.project.client.name,
-      project: t.project.name || t.project.type,
+      project: projectLabel(t.project),
       tag: t.tags[0]?.name ?? null,
       person: t.assignedTo?.name ?? null,
       task: t,
@@ -981,7 +982,7 @@ export function Composer({
           }}
           options={clients.map((c) => ({ value: c.id, label: c.name }))}
         />
-        {f.clientId && (canCreateProject || clientProjects.length > 1) && (
+        {f.clientId && (canCreateProject || clientProjects.some((p) => !isGeneral(p))) && (
           <ProjectChip value={f.projectId} onChange={(id) => set({ projectId: id })} projects={clientProjects} newProject={newProject} canCreate={canCreateProject} />
         )}
         {assignees.length > 1 && (

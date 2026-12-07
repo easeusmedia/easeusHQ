@@ -11,6 +11,7 @@ import { TierMark } from "../../../TaskCard";
 import { FeedbackList, GradeBadge, GradeControl, MistakeList } from "../../ui";
 import { loadVideo } from "../../data";
 import { videoFacts } from "../../shared";
+import { projectLabel } from "@/lib/projectOrder";
 
 export const dynamic = "force-dynamic";
 
@@ -100,7 +101,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
             <span className="min-w-0 break-words">{video.title}</span>
           </h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-            <span>{[video.client, task.project.name || task.project.type].filter(Boolean).join(" · ")}</span>
+            <span>{[video.client, projectLabel(task.project)].filter(Boolean).join(" · ")}</span>
             {canEdit && <span>{task.assignedTo.name}</span>}
             <span className={`rounded-full border px-2.5 py-0.5 ${stage.pill}`}>{stage.label}</span>
             <span>{s.type}</span>

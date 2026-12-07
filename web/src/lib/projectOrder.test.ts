@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { billingOrder, placeProject } from "./projectOrder.ts";
+import { billingOrder, isGeneral, placeProject, projectLabel } from "./projectOrder.ts";
 
 const list = (...p: [string, number | null][]) => p.map(([id, sortOrder]) => ({ id, sortOrder }));
 
@@ -50,4 +50,17 @@ test("invoices count projects in the order they always had, not the dragged one"
     { id: "a", completedAt: d("2026-03-06T12:00Z"), createdAt: d("2026-02-01") },
   ];
   assert.deepEqual(billingOrder(projects), ["open", "a", "b", "c"]);
+});
+
+test("a task with no project is the client's general work: no project shown or offered", () => {
+  const general = { id: "project-client-c1", name: "General", type: "General" };
+  assert.equal(isGeneral(general), true);
+  assert.equal(projectLabel(general), null);
+  // renamed into a real project, or a project of the client's: shown
+  assert.equal(projectLabel({ id: "project-client-c2", name: "In-house", type: "General" }), "In-house");
+  assert.equal(isGeneral({ id: "p9", name: "General" }), false);
+  // loaded without its id: by its name
+  assert.equal(isGeneral({ name: "General" }), true);
+  assert.equal(projectLabel({ name: "", type: "Reels" }), "Reels");
+  assert.equal(projectLabel(null), null);
 });

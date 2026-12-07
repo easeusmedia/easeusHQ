@@ -8,6 +8,7 @@ import { finishedAt } from "@/lib/delivered";
 import { dayOf } from "@/lib/editorKpi";
 import { finishedLate, handoffUnknown } from "@/lib/due";
 import { worksTheBoard } from "@/lib/scope";
+import { projectLabel } from "@/lib/projectOrder";
 
 // What Team work reads: everyone's current tasks, a person's finished ones
 // a page at a time, and one task's overview when it's opened. Lean selects
@@ -172,9 +173,9 @@ export async function completedPage(personId: string, range: { from?: string; to
   const all = [
     ...tasks.map((t) => {
       const at = delivered.get(t.id) ?? t.updatedAt;
-      return { kind: "task" as const, id: t.id, at, title: t.title, client: t.project.client.name, project: t.project.name || t.project.type, workflow: workflowOf(t.workflow), late: taskLate(t, at) };
+      return { kind: "task" as const, id: t.id, at, title: t.title, client: t.project.client.name, project: projectLabel(t.project) ?? "", workflow: workflowOf(t.workflow), late: taskLate(t, at) };
     }),
-    ...todos.map((t) => ({ kind: "work" as const, id: t.id, at: t.completedAt ?? t.updatedAt, title: t.title, client: t.project?.client.name ?? "Admin tasks", project: t.project ? t.project.name || t.project.type : "", workflow: "todo" as Workflow, late: todoLate(t) })),
+    ...todos.map((t) => ({ kind: "work" as const, id: t.id, at: t.completedAt ?? t.updatedAt, title: t.title, client: t.project?.client.name ?? "Admin tasks", project: projectLabel(t.project) ?? "", workflow: "todo" as Workflow, late: todoLate(t) })),
   ];
   const words = (filter.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const { total, page } = pageOfDone(

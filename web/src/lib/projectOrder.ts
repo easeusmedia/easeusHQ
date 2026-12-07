@@ -21,6 +21,12 @@ export const PROJECT_ORDER: Prisma.ProjectOrderByWithRelationInput[] = [
 // 7 Dec 2026: "it will just be a general task"). One renamed into a real
 // project (a cover, a name of its own) shows like any other.
 export const SHOWN_PROJECT = { NOT: { id: { startsWith: "project-client-" }, name: "General" } } satisfies Prisma.ProjectWhereInput;
+// The same, on a project already loaded: a task on it is the client's own
+// general work, in no project, so it's never offered as one to pick and no
+// project name shows for it (only its client). By id where there is one.
+export const isGeneral = (p: { id?: string; name: string }) => p.name === "General" && (p.id === undefined || p.id.startsWith("project-client-"));
+// a task's project as named on it: its name (else its type), none for the catch-all
+export const projectLabel = (p: { id?: string; name: string; type: string } | null | undefined) => (p && !isGeneral(p) ? p.name || p.type : null);
 
 // The order invoices count a client's projects in, whatever order they've
 // been dragged into: the one the page always had (unfinished first, then the

@@ -23,7 +23,7 @@ import { ClientAnalytics } from "../ClientAnalytics";
 import { apifyTokens } from "@/lib/apify";
 import { socialLink } from "@/lib/analytics";
 import { planFor, planFromDeliverables } from "@/lib/contentPlan";
-import { PROJECT_ORDER, SHOWN_PROJECT, billingOrder } from "@/lib/projectOrder";
+import { PROJECT_ORDER, SHOWN_PROJECT, billingOrder, projectLabel } from "@/lib/projectOrder";
 
 import { StatusDropdown } from "../StatusDropdown";
 import { ClientShare } from "../ClientShare";
@@ -221,7 +221,7 @@ export default async function ClientDetailPage({
             .map((t) => ({
               id: t.id,
               title: t.title,
-              sub: [t.project.name || t.project.type, t.assignedTo?.name].filter(Boolean).join(" · "),
+              sub: [projectLabel(t.project), t.assignedTo?.name].filter(Boolean).join(" · "),
               pill: { label: stageLabel(t.status as TaskStatus, t.workflow), className: STAGE[t.status as TaskStatus].pill },
               href: `/clients/${client.slug}?tab=tasks&task=${t.id}`,
             }))}
@@ -265,7 +265,7 @@ export default async function ClientDetailPage({
                       id: t.id,
                       title: t.title,
                       status: t.status,
-                      projectName: t.project ? t.project.name || t.project.type : null,
+                      projectName: projectLabel(t.project),
                       assignee: t.assignedTo ? { name: t.assignedTo.name } : null,
                       tags: t.tags.map((x) => x.name),
                       dueDate: t.dueDate,
