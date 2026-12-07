@@ -53,8 +53,12 @@ export function StatusSelect({
   // what Frame.io has for this task, once the delivery prompt asks. Its
   // copy shows in the prompt, which stays open (Abhishek, 7 Dec 2026); closed,
   // the card shows how far, and opens it again. Delivered, the prompt goes;
-  // failed, it comes back saying why.
-  const offer = useFrameioCopy({ task: taskId }, { done: () => dialogRef.current?.close(), failed: () => reopen("delivered_and_uploaded") });
+  // failed, it comes back saying why (on the card on screen: the Video and
+  // Design boards are both there, one hidden).
+  const offer = useFrameioCopy(
+    { task: taskId },
+    { done: () => dialogRef.current?.close(), failed: () => triggerRef.current?.getClientRects().length && reopen("delivered_and_uploaded") },
+  );
   const [inputValue, setInputValue] = useState("");
   // a video's first review: the grade it's given, before the move goes through
   const [grading, setGrading] = useState(false);

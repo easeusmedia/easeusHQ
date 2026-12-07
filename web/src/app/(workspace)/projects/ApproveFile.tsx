@@ -23,9 +23,10 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   // a copy from Frame.io shows how far in the dialog, and on the row when
   // it's closed; one that fails brings the dialog back saying why
-  const offer = useFrameioCopy({ file: fileId }, { failed: () => !dialog.current?.open && dialog.current?.showModal() });
+  const offer = useFrameioCopy({ file: fileId }, { failed: () => !dialog.current?.open && button.current?.getClientRects().length && dialog.current?.showModal() });
   const [grade, setGrade] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [link, setLink] = useState("");
@@ -97,11 +98,19 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
 
   return (
     <>
-      <button type="button" onClick={start} aria-label={`Approve ${name}`} className="btn btn-sm btn-add relative z-10 flex items-center gap-1.5 whitespace-nowrap">
+      {/* going up: how far, in the Approve column's room (Abhishek, 7 Dec 2026) */}
+      <button
+        ref={button}
+        type="button"
+        onClick={start}
+        aria-label={`Approve ${name}`}
+        title={job?.state === "uploading" ? "Uploading to Drive" : offer.busy ? "Copying to Drive" : undefined}
+        className="btn btn-sm btn-add relative z-10 flex items-center gap-1.5 whitespace-nowrap"
+      >
         {job?.state === "uploading" ? (
-          <Progress value={progressOf(job)} label="Uploading" className="w-36" />
+          <Progress value={progressOf(job)} className="w-20" />
         ) : offer.progress !== null && !offer.delivering ? (
-          <Progress value={offer.progress} label="Copying" className="w-36" />
+          <Progress value={offer.progress} className="w-20" />
         ) : (
           <>
             {job || busy ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" /> : <Check size={13} />}
