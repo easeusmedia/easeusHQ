@@ -9,6 +9,7 @@ import { ClientsBoard } from "../ClientsBoard";
 import type { ClientCardData } from "../ClientCard";
 import { logoSrcAt } from "@/lib/photos";
 import { logoVersions } from "@/lib/pictureVersions";
+import { SHOWN_PROJECT } from "@/lib/projectOrder";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export default async function ClientsPage() {
         // counting only what's live — a card claiming "12 active projects"
         // when they all wrapped months ago is worse than no number
         projects: {
-          where: { status: { not: "completed" } },
+          where: { status: { not: "completed" }, ...SHOWN_PROJECT },
           include: { _count: { select: { tasks: { where: { status: { in: IN_PROGRESS }, ...(editor ? { assignedToId: me.id } : {}) } } } } },
         },
       },

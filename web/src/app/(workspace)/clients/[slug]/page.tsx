@@ -23,7 +23,7 @@ import { ClientAnalytics } from "../ClientAnalytics";
 import { apifyTokens } from "@/lib/apify";
 import { socialLink } from "@/lib/analytics";
 import { planFor, planFromDeliverables } from "@/lib/contentPlan";
-import { PROJECT_ORDER, billingOrder } from "@/lib/projectOrder";
+import { PROJECT_ORDER, SHOWN_PROJECT, billingOrder } from "@/lib/projectOrder";
 
 import { StatusDropdown } from "../StatusDropdown";
 import { ClientShare } from "../ClientShare";
@@ -51,6 +51,7 @@ function loadClient(slug: string) {
     where: { slug },
     include: {
       projects: {
+        where: SHOWN_PROJECT,
         // as dragged into place, else the order they always had
         orderBy: PROJECT_ORDER,
         include: {

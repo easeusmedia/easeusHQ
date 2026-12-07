@@ -16,7 +16,7 @@ import { ProfileHead } from "../../(workspace)/ProfileHead";
 import { FeedbackForm } from "./FeedbackForm";
 import { sharedClient } from "./shared";
 import { projectSlugs } from "@/lib/slug";
-import { PROJECT_ORDER, billingOrder } from "@/lib/projectOrder";
+import { PROJECT_ORDER, SHOWN_PROJECT, billingOrder } from "@/lib/projectOrder";
 
 // A client's own page, shown at /clients/<name> to anyone not signed in
 // (see proxy.ts), only while ops has sharing switched on. The same layout
@@ -57,6 +57,7 @@ export default async function SharedClientPage({
       tags: true,
       deliverables: { orderBy: { sortOrder: "asc" } },
       projects: {
+        where: SHOWN_PROJECT,
         // in the order the team arranged them (lib/projectOrder)
         orderBy: PROJECT_ORDER,
         include: { _count: { select: { assets: true } } },

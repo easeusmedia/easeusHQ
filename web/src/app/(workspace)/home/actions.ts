@@ -12,6 +12,7 @@ import { withUndo } from "@/lib/undo";
 import { clientBatches } from "@/lib/invoiceBatches";
 import { NOTICE_STATE_KEY, readNoticeState, withDecision, type NoticeDecision } from "@/lib/noticeState";
 import { createWorkTask } from "../my-tasks/actions";
+import { SHOWN_PROJECT } from "@/lib/projectOrder";
 
 // A town hall or group meeting, made from Home: into easeus.media@gmail.com's
 // calendar with a Meet link, and an invite to each person picked. Only a
@@ -177,7 +178,7 @@ export async function noticeDone(n: { key: string; id?: string }): Promise<{ err
   if (bill && isFounder(me)) {
     const client = await prisma.client.findUnique({
       where: { id: bill[1] },
-      select: { billingCadence: true, billingDayOfMonth: true, billingMilestoneCount: true, billingSizes: true, projects: { select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true, invoiceStatus: true } } },
+      select: { billingCadence: true, billingDayOfMonth: true, billingMilestoneCount: true, billingSizes: true, projects: { where: SHOWN_PROJECT, select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true, invoiceStatus: true } } },
     });
     if (client) {
       const rule = { cadence: client.billingCadence, dayOfMonth: client.billingDayOfMonth, every: client.billingMilestoneCount, sizes: client.billingSizes };

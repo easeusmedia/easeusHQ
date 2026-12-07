@@ -22,6 +22,7 @@ import { loadWork, ROLE_KINDS_SELECT, roleKinds } from "../workData";
 import { HomeView, type HomeItem, type Notice } from "./HomeView";
 import { noticeOf, noticesPopupDue } from "./notices";
 import { homeNumbers } from "./numbers";
+import { SHOWN_PROJECT } from "@/lib/projectOrder";
 
 export const dynamic = "force-dynamic";
 
@@ -296,7 +297,7 @@ async function levelOneNotices(today: string, viewerId: string): Promise<Notice[
         billingSizes: true,
         invoiceNames: true,
         invoices: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
-        projects: { select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true, invoiceStatus: true } },
+        projects: { where: SHOWN_PROJECT, select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true, invoiceStatus: true } },
       },
     }),
     prisma.contract.count({ where: { status: "draft" } }),

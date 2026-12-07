@@ -15,6 +15,13 @@ export const PROJECT_ORDER: Prisma.ProjectOrderByWithRelationInput[] = [
   { id: "asc" },
 ];
 
+// A client's catch-all while it's still just that (lib/deliverableLink
+// looseProject): where a task with no project goes, never one of the
+// client's projects, so it's on no client page, batch or invoice (Abhishek,
+// 7 Dec 2026: "it will just be a general task"). One renamed into a real
+// project (a cover, a name of its own) shows like any other.
+export const SHOWN_PROJECT = { NOT: { id: { startsWith: "project-client-" }, name: "General" } } satisfies Prisma.ProjectWhereInput;
+
 // The order invoices count a client's projects in, whatever order they've
 // been dragged into: the one the page always had (unfinished first, then the
 // most recently finished). Invoices keep it among projects finished on the

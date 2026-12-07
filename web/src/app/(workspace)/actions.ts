@@ -31,6 +31,7 @@ import { normalizeUrl } from "@/lib/links";
 import { isAbhishekOrAdmin } from "@/lib/actingUser";
 import { moveWorkTask } from "./my-tasks/actions";
 import { fetchTaskRows, getTitleText, getStatusName, getFirstPersonName, getUrl, getDate } from "@/lib/notion";
+import { SHOWN_PROJECT } from "@/lib/projectOrder";
 
 // Every link field below goes through this before it ever reaches the DB —
 // rejects anything that isn't a real http(s) URL (a bare "javascript:..."
@@ -1024,7 +1025,7 @@ const DELIVERY_PROJECT = {
         billingMilestoneCount: true,
         billingSizes: true,
         invoiceNames: true,
-        projects: { select: { id: true, name: true, type: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
+        projects: { where: SHOWN_PROJECT, select: { id: true, name: true, type: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
       },
     },
   },

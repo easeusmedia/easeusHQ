@@ -13,7 +13,7 @@ import { TAG_PALETTE } from "./tagPalette";
 import { DEFAULT_DELIVERABLES, DEFAULT_DOCS, DEFAULT_ONBOARDING, DEFAULT_TAGS, type TemplateItem, type TemplateStep } from "./templateDefaults";
 import { Prisma, type BillingCadence, type InvoiceStatus } from "@prisma/client";
 import { clientBatches, closeGaps, pinsAfterMove, sizesAfterChange } from "@/lib/invoiceBatches";
-import { PROJECT_ORDER, placeProject } from "@/lib/projectOrder";
+import { PROJECT_ORDER, SHOWN_PROJECT, placeProject } from "@/lib/projectOrder";
 import { TYPE_TAG, planDeliverables, planFor, planFromDeliverables, planTasks } from "@/lib/contentPlan";
 import { linkDeliverables } from "@/lib/deliverableLink";
 import { instagramUsername, youtubeRef } from "@/lib/analytics";
@@ -89,18 +89,10 @@ export async function syncClientsFromNotion(): Promise<ClientSyncResult> {
         continue;
       }
 
-      const notionType = getSelectName(row.properties, "Type"); // Subscription | Project
       const client = await prisma.client.create({ data: { name, slug: await slugFor(name), status, notionPageId: row.id } });
-      // bootstrap one placeholder project so the client has somewhere for
-      // tasks/invoices to attach right away — rename/add more later
-      await prisma.project.create({
-        data: {
-          clientId: client.id,
-          name: "General",
-          type: "General",
-          engagement: notionType === "Project" ? "one_off" : "subscription",
-        },
-      });
+      // no "General" project made for it (Abhishek, 7 Dec 2026): its projects
+      // are the ones the team adds, and a task with none goes on its hidden
+      // catch-all (lib/deliverableLink looseProject)
       touched.push(client.id);
       created++;
     }
@@ -130,7 +122,7 @@ export async function setBillingRule(
   // number keeps its history; monthly has none
   const c = await prisma.client.findUnique({
     where: { id: clientId },
-    select: { billingCadence: true, billingDayOfMonth: true, billingMilestoneCount: true, billingSizes: true, projects: { select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } } },
+    select: { billingCadence: true, billingDayOfMonth: true, billingMilestoneCount: true, billingSizes: true, projects: { where: SHOWN_PROJECT, select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } } },
   });
   let sizes: Prisma.InputJsonValue | typeof Prisma.DbNull = Prisma.DbNull;
   if (c && cadence === "milestone" && milestoneCount && c.billingCadence === "milestone" && c.billingMilestoneCount) {
@@ -206,7 +198,7 @@ async function setInvoice(projectId: string, key: string | null): Promise<{ erro
           billingDayOfMonth: true,
           billingMilestoneCount: true,
           billingSizes: true,
-          projects: { select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
+          projects: { where: SHOWN_PROJECT, select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
         },
       },
     },
@@ -251,7 +243,7 @@ async function closeInvoiceGaps(clientId: string): Promise<void> {
       billingMilestoneCount: true,
       billingSizes: true,
       invoiceNames: true,
-      projects: { select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
+      projects: { where: SHOWN_PROJECT, select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
     },
   });
   if (!c || c.billingCadence !== "milestone") return;
@@ -302,7 +294,7 @@ async function invoiceOf(clientId: string, key: string) {
       billingMilestoneCount: true,
       billingSizes: true,
       invoiceNames: true,
-      projects: { select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
+      projects: { where: SHOWN_PROJECT, select: { id: true, status: true, completedAt: true, createdAt: true, invoiceBatch: true } },
     },
   });
   if (!c) return { error: "Client not found." };
