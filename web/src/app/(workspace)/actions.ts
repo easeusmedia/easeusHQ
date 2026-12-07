@@ -1142,7 +1142,7 @@ export async function copyFrameioFileToDrive(
 export async function startFileUpload(
   ref: FileRef,
   file: { name: string; type: string; size: number; width?: number; height?: number }
-): Promise<{ url?: string; error?: string }> {
+): Promise<{ url?: string; folder?: string; error?: string }> {
   const actor = await sessionActor();
   if (!actor) return { error: "Your session has ended. Please sign in again." };
   if (actor.role === "employee") return { error: "Only the core team can deliver a file." };
@@ -1154,7 +1154,8 @@ export async function startFileUpload(
     const folder = await deliveryFolder(work, false);
     const name = folder.nameFor({ name: file.name, width: file.width ?? null, height: file.height ?? null });
     const h = await headers();
-    return { url: await resumableUploadUrl({ name, type: file.type, size: file.size }, folder.id, h.get("origin") ?? `https://${h.get("host")}`) };
+    // the folder too: several files are delivered as it (uploads.ts)
+    return { url: await resumableUploadUrl({ name, type: file.type, size: file.size }, folder.id, h.get("origin") ?? `https://${h.get("host")}`), folder: folder.id };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Google Drive couldn't take the file." };
   }

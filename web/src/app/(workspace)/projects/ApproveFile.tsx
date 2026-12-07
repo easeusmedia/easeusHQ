@@ -2,9 +2,9 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Upload, X } from "lucide-react";
-import { putToDrive } from "../../putToDrive";
-import { approveFile, startFileUpload } from "../actions";
+import { Check, Loader2, Upload, X } from "lucide-react";
+import { approveFile } from "../actions";
+import { progressOf, uploadAndApprove, useUploads } from "../uploads";
 import { closeOnBackdrop } from "../dialog";
 import { FrameioOffer, useFrameioCopy } from "../FrameioCopy";
 import { GradePicker } from "../GradePicker";
@@ -13,25 +13,6 @@ import { pickLink } from "@/lib/links";
 // ready: its final link is already on its task; review: there's a Frame.io
 // link to copy from; grade: approving it is its first review
 export type Approval = { ready: boolean; review: boolean; grade: boolean };
-
-// a video's shape, so a vertical one is named as one in Drive (nothing for
-// anything else, or one this browser can't read)
-const shapeOf = (file: File) =>
-  new Promise<{ width?: number; height?: number }>((resolve) => {
-    if (!file.type.startsWith("video/")) return resolve({});
-    const src = URL.createObjectURL(file);
-    const video = document.createElement("video");
-    const done = (shape: { width?: number; height?: number }) => {
-      clearTimeout(slow);
-      URL.revokeObjectURL(src);
-      resolve(shape);
-    };
-    const slow = setTimeout(() => done({}), 5000);
-    video.preload = "metadata";
-    video.onloadedmetadata = () => done({ width: video.videoWidth, height: video.videoHeight });
-    video.onerror = () => done({});
-    video.src = src;
-  });
 
 // Approve on a project's file (Abhishek, 1 Dec 2026): it's delivered with the
 // final link its task has, in one press; else with what's copied from
@@ -49,8 +30,8 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
   // what's happening, in words, while it is
   const [doing, setDoing] = useState<string | null>(null);
   const working = useRef(false);
-  // what's already in Drive, so trying again never sends a file twice
-  const sent = useRef(new Map<File, { url: string; vertical: boolean }>());
+  // its files going up to Drive, in the corner panel (uploads.ts)
+  const job = useUploads().find((j) => j.fileId === fileId && (j.state === "uploading" || j.state === "approving"));
   const busy = !!doing || offer.busy;
 
   // why it couldn't be, or null
@@ -63,6 +44,8 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
   }
 
   async function start() {
+    // its files are going up: the panel in the corner shows them
+    if (job) return;
     // one still under way carries on; this shows it
     if (busy) return dialog.current?.showModal();
     setError(null);
@@ -88,40 +71,23 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
     setFiles((had) => [...had, ...more]);
   }
 
-  async function upload(): Promise<string> {
-    for (const [i, file] of files.entries()) {
-      if (sent.current.has(file)) continue;
-      const step = files.length > 1 ? ` ${i + 1} of ${files.length}` : "";
-      setDoing(`Uploading${step}…`);
-      const shape = await shapeOf(file);
-      const at = await startFileUpload({ file: fileId }, { name: file.name, type: file.type, size: file.size, ...shape });
-      if (at.error || !at.url) throw new Error(at.error ?? "The upload couldn't start.");
-      const id = await putToDrive(at.url, file, (f) => setDoing(`Uploading${step}… ${Math.round(f * 100)}%`)).catch(() => {
-        throw new Error(`"${file.name}" didn't upload. Try again.`);
-      });
-      if (!id) throw new Error("It's in Drive, but its link didn't come back. Paste the link instead.");
-      sent.current.set(file, { url: `https://drive.google.com/file/d/${id}/view`, vertical: (shape.height ?? 0) > (shape.width ?? 0) });
-    }
-    // the delivery carries the horizontal one's link, when there is one
-    const all = files.map((f) => sent.current.get(f)!);
-    return (all.find((f) => !f.vertical) ?? all[0]).url;
-  }
-
   async function submit() {
     if (busy || working.current) return;
     const typed = pickLink(link);
     if (needsGrade && !grade) return setError("Pick a grade first.");
     if (!files.length && link.trim() && !typed) return setError("That isn't a link. Paste the full final or Drive link.");
     if (!files.length && !typed && !ready) return setError("Add the file, or its final or Drive link.");
-    working.current = true;
     setError(null);
-    try {
-      const driveLink = files.length ? await upload() : (typed ?? undefined);
-      setDoing("Approving…");
-      setError(await approve(driveLink));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "The upload didn't finish. Try again.");
+    // files: they go up behind a closed dialog, the corner panel showing
+    // how far (Abhishek, 7 Dec 2026), and it's approved once they're in
+    if (files.length) {
+      uploadAndApprove(fileId, name, files, grade || undefined);
+      setFiles([]);
+      return dialog.current?.close();
     }
+    working.current = true;
+    setDoing("Approving…");
+    setError(await approve(typed ?? undefined));
     setDoing(null);
     working.current = false;
   }
@@ -129,7 +95,8 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
   return (
     <>
       <button type="button" onClick={start} aria-label={`Approve ${name}`} className="btn btn-sm btn-add relative z-10 flex items-center gap-1.5 whitespace-nowrap">
-        <Check size={13} /> {busy ? "Approving…" : "Approve"}
+        {job ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" /> : <Check size={13} />}
+        {job ? (job.state === "approving" ? "Approving…" : `Uploading ${Math.round(progressOf(job) * 100)}%`) : busy ? "Approving…" : "Approve"}
       </button>
 
       <dialog
@@ -213,6 +180,13 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
                 </div>
               ))}
               {!files.length && (
+                <div aria-hidden className="flex items-center gap-2 text-[11px] text-muted">
+                  <span className="h-px flex-1 bg-border" />
+                  or
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+              )}
+              {!files.length && (
                 <input
                   value={link}
                   onChange={(e) => {
@@ -220,7 +194,7 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
                     setError(null);
                   }}
                   disabled={busy}
-                  placeholder="Final or Drive link"
+                  placeholder="Paste the final or Drive link"
                   aria-label="Final or Drive link"
                   aria-invalid={!!error}
                   className={`rounded-md border bg-surface-2 px-2 py-1.5 text-sm disabled:opacity-60 ${error ? "border-red-400/60" : "border-border"}`}
@@ -234,7 +208,7 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
             </p>
           )}
           <div className="mt-1 flex justify-end gap-2">
-            <button type="button" onClick={() => dialog.current?.close()} disabled={busy} className="btn btn-ghost disabled:opacity-60">
+            <button type="button" onClick={() => dialog.current?.close()} disabled={!!doing} className="btn btn-ghost disabled:opacity-60">
               Cancel
             </button>
             <button type="submit" disabled={busy} className={`btn tabular-nums disabled:opacity-60 ${offer.hasOffer && !files.length ? "btn-ghost" : "btn-glow"}`}>

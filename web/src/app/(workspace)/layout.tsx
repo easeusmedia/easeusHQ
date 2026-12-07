@@ -27,6 +27,7 @@ import { overdueToAnswer } from "@/lib/taskTrack";
 import { FrozenTasks } from "./FrozenTasks";
 import { UndoRedo } from "./UndoRedo";
 import { undoStepFor } from "@/lib/undo";
+import { UploadsPanel } from "./UploadsPanel";
 
 export default async function TasksLayout({ children }: { children: React.ReactNode }) {
   // read server-side so the very first paint already matches the user's
@@ -147,6 +148,7 @@ export default async function TasksLayout({ children }: { children: React.ReactN
     {/* their own look (the profile menu's Theme): dark, or mist (globals.css) */}
     <div className="app-root flex h-screen bg-background text-foreground max-lg:h-dvh" data-theme={realUser?.theme === "mist" ? "mist" : "dark"}>
       <Pulse live={liveLine()} />
+      <UploadsPanel />
       {viewingAs && <ViewAsBanner name={sessionUser.name} level={LEVEL_LABEL[sessionUser.role]} />}
       <Spotlight />
       <Sidebar
