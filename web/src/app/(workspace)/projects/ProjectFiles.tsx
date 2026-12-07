@@ -189,6 +189,9 @@ export function ProjectFiles({
   const anyDue = visible.some((r) => r.due || r.delivered);
   // and Approve's column only while some file shown is still to approve
   const anyApprove = !readOnly && visible.some((r) => r.asset?.approve);
+  // the task's history: its place kept on every row once any has one, so
+  // the dates and Approve line up row under row (Abhishek, 7 Dec 2026)
+  const anyHistory = !readOnly && visible.some((r) => taskOf(r));
 
   async function remove(id: string) {
     const res = await deleteProjectAsset(id);
@@ -369,17 +372,20 @@ export function ProjectFiles({
                   </span>
                   {/* Always there, at full strength (Abhishek, 21 Nov 2026): a
                       touchscreen never hovers, and faint read as off. */}
-                  {!readOnly && taskOf(r) && (
-                    <button
-                      type="button"
-                      onClick={() => openTaskOf(taskOf(r)!)}
-                      title="The task's history"
-                      aria-label={`The history of ${r.name}`}
-                      className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-white/[0.06] hover:text-foreground"
-                    >
-                      <History size={14} />
-                    </button>
-                  )}
+                  {anyHistory &&
+                    (taskOf(r) ? (
+                      <button
+                        type="button"
+                        onClick={() => openTaskOf(taskOf(r)!)}
+                        title="The task's history"
+                        aria-label={`The history of ${r.name}`}
+                        className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-white/[0.06] hover:text-foreground"
+                      >
+                        <History size={14} />
+                      </button>
+                    ) : (
+                      <span aria-hidden className="size-8 shrink-0 max-md:hidden" />
+                    ))}
                   {!readOnly && r.asset && (
                     <span className="relative z-10 flex shrink-0 items-center gap-0.5">
                       <button
