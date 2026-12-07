@@ -151,11 +151,12 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           tags: a.tags,
           dueDate: a.dueDate?.toISOString().slice(0, 10) ?? null,
           draftDate: a.draftDate?.toISOString().slice(0, 10) ?? null,
-          delivered: finalLink(a.link) ? { on: a.deliveredAt ? indiaDay(a.deliveredAt) : null } : null,
-          approve: finalLink(a.link)
+          delivered: fileIn(a) ? { on: a.deliveredAt ? indiaDay(a.deliveredAt) : null } : null,
+          approve: fileIn(a)
             ? null
             : {
-                ready: !!taskFinalLink(a.task),
+                // a Drive link already on it (or its task): one press approves
+                ready: finalLink(a.link) || !!taskFinalLink(a.task),
                 review: [a.task?.frameioLink, a.link].some((l) => !!l && !finalLink(l)),
                 grade: !!a.task && needsGrade(a.task, "delivered_and_uploaded", effectiveRole(me)),
               },

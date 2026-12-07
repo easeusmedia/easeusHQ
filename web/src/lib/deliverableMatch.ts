@@ -67,7 +67,7 @@ export type Slot = { id: string; name: string; contentType: string; due: string 
 // The placeholder it fills: the one it already holds while it's still that
 // kind; else a free one of its kind (no task, and no link but its own Drive
 // link) with the same number as its title, else the one due first.
-export function pickSlot(task: { id: string; title: string; types: string[]; driveLink?: string | null }, slots: Slot[]): Slot | null {
+export function pickSlot<S extends Slot>(task: { id: string; title: string; types: string[]; driveLink?: string | null }, slots: S[]): S | null {
   const fits = (s: Slot) => task.types.includes(kindOf(s.contentType) ?? "");
   const held = slots.find((s) => s.taskId === task.id && fits(s));
   if (held) return held;

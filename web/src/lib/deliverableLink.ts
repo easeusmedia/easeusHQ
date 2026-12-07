@@ -1,6 +1,5 @@
 import { prisma } from "./prisma";
 import { extraName, pickSlot, typesOf } from "./deliverableMatch";
-import { finalLink } from "./delivered";
 
 // Tasks and their project's placeholders, kept together (Abhishek, 21 Oct
 // 2026): a task takes the placeholder of its kind (and number) in its
@@ -45,7 +44,7 @@ async function linkOne(id: string, delivering: boolean, oldLink: string | null, 
   const types = task.internal || task.workflow === "todo" ? [] : typesOf(task.tags.map((t) => t.name), task.originalTitle ?? task.title);
   const rows = await prisma.projectAsset.findMany({
     where: { projectId: task.projectId },
-    select: { id: true, name: true, contentType: true, dueDate: true, sortOrder: true, taskId: true, link: true },
+    select: { id: true, name: true, contentType: true, dueDate: true, sortOrder: true, taskId: true, link: true, deliveredAt: true },
   });
   const slots = rows.map((r) => ({ ...r, due: r.dueDate?.toISOString().slice(0, 10) ?? null }));
   const slot = revision ? (slots.find((s) => s.id === task.deliverable?.id) ?? null) : types.length ? pickSlot({ id, title: task.title, types, driveLink: task.driveLink }, slots) : null;
@@ -68,7 +67,7 @@ async function linkOne(id: string, delivering: boolean, oldLink: string | null, 
     const { count } = await prisma.projectAsset.updateMany({
       where: { id: slot.id, OR: [{ taskId: null }, { taskId: id }] },
       // delivered the day its first final link went in; a corrected link keeps that day
-      data: { taskId: id, ...(fill ? { link: task.driveLink, ...(finalLink(slot.link) ? {} : { deliveredAt: new Date() }) } : clear ? { link: null, deliveredAt: null } : {}) },
+      data: { taskId: id, ...(fill ? { link: task.driveLink, ...(slot.deliveredAt ? {} : { deliveredAt: new Date() }) } : clear ? { link: null, deliveredAt: null } : {}) },
     });
     if (!count && retry) return linkOne(id, delivering, oldLink, false);
     if (count && !revision) await takeName(id, task, slot.name);

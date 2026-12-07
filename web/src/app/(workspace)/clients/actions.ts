@@ -18,7 +18,6 @@ import { TYPE_TAG, planDeliverables, planFor, planFromDeliverables, planTasks } 
 import { linkDeliverables } from "@/lib/deliverableLink";
 import { instagramUsername, youtubeRef } from "@/lib/analytics";
 import { withUndo } from "@/lib/undo";
-import { finalLink } from "@/lib/delivered";
 import { dateChangeAction, type DateKind } from "@/lib/stages";
 
 // The two On Hold clients ops is still actively tracking, chosen
@@ -1123,7 +1122,6 @@ export async function addProjectAsset(projectId: string, input: ProjectAssetInpu
           name: input.name.trim(),
           contentType: input.contentType.trim() || "Misc.",
           link,
-          deliveredAt: finalLink(link) ? new Date() : null,
           dueDate: dueOf(input.dueDate) ?? null,
           draftDate: dueOf(input.draftDate) ?? null,
           sortOrder: (last?.sortOrder ?? 0) + 1,
@@ -1179,9 +1177,10 @@ export async function updateProjectAsset(assetId: string, input: ProjectAssetInp
         name: input.name.trim(),
         contentType: input.contentType.trim() || "Misc.",
         link,
-        // delivered the day its final link went in: a corrected link keeps
-        // that day, one taken off clears it
-        deliveredAt: !finalLink(link) ? null : finalLink(current.link) ? current.deliveredAt : new Date(),
+        // delivered only by Approve (or its task's delivery): a link typed
+        // in is for the client to look at. A corrected link keeps the day,
+        // one taken off clears it
+        deliveredAt: !link ? null : (current.deliveredAt ?? (picked?.status === "delivered_and_uploaded" && picked.driveLink ? new Date() : null)),
         ...(picked ? { taskId: picked.id } : {}),
         ...(input.dueDate !== undefined ? { dueDate: dueOf(input.dueDate) } : {}),
         ...(input.draftDate !== undefined ? { draftDate: dueOf(input.draftDate) } : {}),

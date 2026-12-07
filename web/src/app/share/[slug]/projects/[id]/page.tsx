@@ -5,7 +5,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { normalizeUrl } from "@/lib/links";
 import { ProjectFiles } from "../../../../(workspace)/projects/ProjectFiles";
-import { fileIn, finalLink } from "@/lib/delivered";
+import { fileIn } from "@/lib/delivered";
 import { indiaDay } from "@/lib/due";
 import { sharedClient, sharedProject } from "../../shared";
 
@@ -127,7 +127,7 @@ export default async function SharedProjectPage({
         </h2>
         <ProjectFiles
           projectId={project.id}
-          assets={project.assets.map((a) => ({ id: a.id, name: a.name, contentType: a.contentType, link: a.link ? normalizeUrl(a.link) : null, tags: a.tags, dueDate: a.dueDate?.toISOString().slice(0, 10) ?? null, draftDate: a.draftDate?.toISOString().slice(0, 10) ?? null, delivered: finalLink(a.link) ? { on: a.deliveredAt ? indiaDay(a.deliveredAt) : null } : null }))}
+          assets={project.assets.map((a) => ({ id: a.id, name: a.name, contentType: a.contentType, link: a.link ? normalizeUrl(a.link) : null, tags: a.tags, dueDate: a.dueDate?.toISOString().slice(0, 10) ?? null, draftDate: a.draftDate?.toISOString().slice(0, 10) ?? null, delivered: fileIn(a) ? { on: a.deliveredAt ? indiaDay(a.deliveredAt) : null } : null }))}
           // what's been delivered to them, as the files it produced — their
           // own finished work, never the team's internal tasks
           delivered={delivered.map((t) => ({

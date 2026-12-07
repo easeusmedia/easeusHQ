@@ -1172,13 +1172,14 @@ export async function approveFile(fileId: string, { driveLink = "", grade }: { d
 
   const file = await prisma.projectAsset.findUnique({
     where: { id: fileId },
-    select: { name: true, link: true, projectId: true, task: { select: { id: true, status: true, workflow: true, driveLink: true, frameioLink: true } } },
+    select: { name: true, link: true, deliveredAt: true, projectId: true, task: { select: { id: true, status: true, workflow: true, driveLink: true, frameioLink: true } } },
   });
   if (!file) return { error: "That file no longer exists." };
-  if (finalLink(file.link)) return { error: "This file has already been delivered." };
+  if (file.deliveredAt) return { error: "This file has already been delivered." };
   let link: string | null;
   try {
-    link = requireLinkOrNull(driveLink, "Final link") ?? taskFinalLink(file.task);
+    // given here, else the Drive link already on it (put in for the client to look at), else its task's
+    link = requireLinkOrNull(driveLink, "Final link") ?? (finalLink(file.link) ? file.link : taskFinalLink(file.task));
   } catch (err) {
     return { error: err instanceof Error ? err.message : "That link isn't valid." };
   }
