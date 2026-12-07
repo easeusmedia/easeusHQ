@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { challengeOf, checkAuthorize, clientTag, mcpPathFor, mcpPathOf, redirectAllowed, seal, unseal, type Client } from "./oauth.ts";
+import { challengeOf, checkAuthorize, clientOf, clientTag, mcpPathFor, mcpPathOf, redirectAllowed, seal, unseal, type Client } from "./oauth.ts";
 
 test("a sealed value opens only as its own kind, untouched, before it expires", () => {
   const v = seal("code", { u: "me" }, 60);
@@ -41,6 +41,16 @@ test("the sign-in page takes only a registered client, its address and a S256 ch
   assert.ok("error" in checkAuthorize({ ...ok, client_id: client_id + "x" }));
   assert.equal(clientTag(client_id), clientTag(client_id));
   assert.notEqual(clientTag(client_id), clientTag(client_id + "x"));
+});
+
+test("a client id typed into Claude's settings signs in, back to Claude only", () => {
+  const ok = { response_type: "code", client_id: "sam@example.com", redirect_uri: "https://claude.ai/api/mcp/auth_callback", code_challenge: "x", code_challenge_method: "S256" };
+  const r = checkAuthorize(ok);
+  assert.ok(!("error" in r) && r.redirect === ok.redirect_uri && r.client.n === "Claude");
+  assert.ok("error" in checkAuthorize({ ...ok, redirect_uri: undefined }));
+  assert.ok("error" in checkAuthorize({ ...ok, redirect_uri: "https://evil.com/cb" }));
+  assert.equal(clientOf("", ok.redirect_uri), null);
+  assert.equal(clientOf("sam@example.com", "https://evil.com/cb"), null);
 });
 
 test("everyone has an address of their own, which Claude gets back exactly", () => {

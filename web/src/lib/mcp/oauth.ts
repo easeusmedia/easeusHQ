@@ -67,6 +67,14 @@ export type Code = { u: string; c: string; r: string; ch: string };
 
 export const clientTag = (clientId: string) => createHash("sha256").update(clientId).digest("base64url").slice(0, 16);
 
+// A registered Claude, or one given a client id by hand: Claude's connector
+// settings take an "OAuth Client ID", and with one filled in Claude skips
+// registering, so its sign-in was refused (Abhishek, 7 Dec 2026: Pankaj's
+// had his email in it). Taken like any Claude, as its codes still go only to
+// Claude's own addresses and PKCE ties them to the Claude that asked.
+export const clientOf = (clientId: string, redirect?: string): Client | null =>
+  unseal<Client>("client", clientId) ?? (clientId && redirect && redirectAllowed(redirect) ? { n: "Claude", r: [redirect] } : null);
+
 // The address the app is reached at, as the request saw it
 export function originOf(headers: Headers): string {
   const host = headers.get("x-forwarded-host") ?? headers.get("host") ?? "app.easeus.media";
@@ -78,7 +86,7 @@ export function originOf(headers: Headers): string {
 // registered, an address it registered, and a PKCE challenge. The redirect
 // may be left out when the client registered just one.
 export function checkAuthorize(p: { response_type?: string; client_id?: string; redirect_uri?: string; code_challenge?: string; code_challenge_method?: string }): { error: string } | { client: Client; redirect: string } {
-  const client = p.client_id ? unseal<Client>("client", p.client_id) : null;
+  const client = p.client_id ? clientOf(p.client_id, p.redirect_uri) : null;
   if (!client) return { error: "This Claude isn't registered with Easeus HQ. Remove the connector in Claude and add it again." };
   const redirect = p.redirect_uri ?? (client.r.length === 1 ? client.r[0] : "");
   if (!client.r.includes(redirect)) return { error: "This sign-in came from an address Easeus HQ doesn't know." };
