@@ -8,6 +8,7 @@ import { progressOf, uploadAndApprove, useUploads } from "../uploads";
 import { closeOnBackdrop } from "../dialog";
 import { FrameioOffer, useFrameioCopy } from "../FrameioCopy";
 import { GradePicker } from "../GradePicker";
+import { Progress } from "../Progress";
 import { pickLink } from "@/lib/links";
 
 // ready: its final link is already on its task; review: there's a Frame.io
@@ -22,7 +23,9 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
-  const offer = useFrameioCopy({ file: fileId });
+  // a copy from Frame.io shows how far in the dialog, and on the row when
+  // it's closed; one that fails brings the dialog back saying why
+  const offer = useFrameioCopy({ file: fileId }, { failed: () => !dialog.current?.open && dialog.current?.showModal() });
   const [grade, setGrade] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [link, setLink] = useState("");
@@ -47,7 +50,7 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
     // its files are going up: the panel in the corner shows them
     if (job) return;
     // one still under way carries on; this shows it
-    if (busy) return dialog.current?.showModal();
+    if (busy) return !dialog.current?.open && dialog.current?.showModal();
     setError(null);
     if (ready && !needsGrade) {
       setDoing("Approving…");
@@ -95,8 +98,16 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
   return (
     <>
       <button type="button" onClick={start} aria-label={`Approve ${name}`} className="btn btn-sm btn-add relative z-10 flex items-center gap-1.5 whitespace-nowrap">
-        {job ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" /> : <Check size={13} />}
-        {job ? (job.state === "approving" ? "Approving…" : `Uploading ${Math.round(progressOf(job) * 100)}%`) : busy ? "Approving…" : "Approve"}
+        {job?.state === "uploading" ? (
+          <Progress value={progressOf(job)} label="Uploading" className="w-36" />
+        ) : offer.progress !== null && !offer.delivering ? (
+          <Progress value={offer.progress} label="Copying" className="w-36" />
+        ) : (
+          <>
+            {job || busy ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" /> : <Check size={13} />}
+            {job || busy ? "Approving…" : "Approve"}
+          </>
+        )}
       </button>
 
       <dialog
@@ -209,7 +220,7 @@ export function ApproveFile({ fileId, name, ready, review, grade: needsGrade }: 
           )}
           <div className="mt-1 flex justify-end gap-2">
             <button type="button" onClick={() => dialog.current?.close()} disabled={!!doing} className="btn btn-ghost disabled:opacity-60">
-              Cancel
+              {offer.busy ? "Close" : "Cancel"}
             </button>
             <button type="submit" disabled={busy} className={`btn tabular-nums disabled:opacity-60 ${offer.hasOffer && !files.length ? "btn-ghost" : "btn-glow"}`}>
               {doing ?? "Approve"}

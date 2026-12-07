@@ -360,20 +360,33 @@ export async function exportFolder(
 // Sends a file straight from wherever it is into Drive, without holding it
 // in memory: the response body is piped into Drive's resumable upload as it
 // arrives. A finished video is hundreds of megabytes, and buffering one
-// would be the difference between working and falling over.
+// would be the difference between working and falling over. sent: how many
+// bytes have gone through so far, as they go.
 export async function uploadFromUrl(
   source: string,
   file: { name: string; type: string; size: number },
-  folderId: string
+  folderId: string,
+  sent?: (bytes: number) => void
 ): Promise<{ id: string; url: string }> {
   const session = await resumableUploadUrl(file, folderId);
   const download = await fetch(source);
   if (!download.ok || !download.body) throw new Error(`Couldn't fetch the file (${download.status}).`);
+  let bytes = 0;
+  const stream = sent
+    ? download.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, out) {
+            sent((bytes += chunk.byteLength));
+            out.enqueue(chunk);
+          },
+        }),
+      )
+    : download.body;
 
   const res = await fetch(session, {
     method: "PUT",
     headers: { "Content-Type": file.type || "application/octet-stream", "Content-Length": String(file.size) },
-    body: download.body,
+    body: stream,
     // required by Node/undici when the body is a stream
     duplex: "half",
   } as RequestInit & { duplex: "half" });

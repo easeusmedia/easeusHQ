@@ -1104,9 +1104,12 @@ async function deliveryFolder(task: NonNullable<Awaited<ReturnType<typeof workOf
 }
 
 // Copies it, and hands back the Drive link so the delivery can carry it.
+// sent: how far it is, bytes of all, as it goes (the copy's own route,
+// api/drive-copy, streams it to the page).
 export async function copyFrameioFileToDrive(
   ref: FileRef,
-  fileId: string
+  fileId: string,
+  sent?: (bytes: number, of: number) => void
 ): Promise<{ url?: string; path?: string; error?: string }> {
   const actor = await sessionActor();
   if (!actor) return { error: "Your session has ended. Please sign in again." };
@@ -1128,7 +1131,8 @@ export async function copyFrameioFileToDrive(
     const there = folder.already(file);
     if (there) return { url: `https://drive.google.com/file/d/${there.id}/view`, path: `${folder.path} / ${there.name}` };
     const name = folder.nameFor(file);
-    const uploaded = await uploadFromUrl(file.downloadUrl, { name, type: file.mediaType ?? "video/mp4", size: file.size ?? 0 }, folder.id);
+    const size = file.size ?? 0;
+    const uploaded = await uploadFromUrl(file.downloadUrl, { name, type: file.mediaType ?? "video/mp4", size }, folder.id, typeof sent === "function" ? (bytes) => sent(bytes, size) : undefined);
     return { url: uploaded.url, path: `${folder.path} / ${name}` };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Couldn't copy that file." };

@@ -12,6 +12,7 @@ import { FrameioOffer, useFrameioCopy } from "./FrameioCopy";
 import type { TaskStatus } from "@/lib/workflow";
 import { closeOnBackdrop } from "./dialog";
 import { GradePicker } from "./GradePicker";
+import { Progress } from "./Progress";
 
 // Replaces the old "→ Editing" arrow-buttons with one dropdown per card —
 // picking a status calls the exact same moveTask() that dragging the card
@@ -49,8 +50,11 @@ export function StatusSelect({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [pendingTo, setPendingTo] = useState<TaskStatus | null>(null);
-  // what Frame.io has for this task, once the delivery prompt asks
-  const offer = useFrameioCopy({ task: taskId });
+  // what Frame.io has for this task, once the delivery prompt asks. Its
+  // copy shows in the prompt, which stays open (Abhishek, 7 Dec 2026); closed,
+  // the card shows how far, and opens it again. Delivered, the prompt goes;
+  // failed, it comes back saying why.
+  const offer = useFrameioCopy({ task: taskId }, { done: () => dialogRef.current?.close(), failed: () => reopen("delivered_and_uploaded") });
   const [inputValue, setInputValue] = useState("");
   // a video's first review: the grade it's given, before the move goes through
   const [grading, setGrading] = useState(false);
@@ -156,11 +160,12 @@ export function StatusSelect({
     if (fields.grade) onGrade?.(null);
     reopen(to, reason);
   }
-  // a move that went through behind a closed prompt and was refused
+  // a move that went through behind a closed prompt and was refused, or a
+  // copy to Drive still going (from its bar on the card)
   function reopen(to: TaskStatus, reason?: string) {
     setPendingTo(to);
     setError(reason ?? null);
-    dialogRef.current?.showModal();
+    if (!dialogRef.current?.open) dialogRef.current?.showModal();
   }
 
   // same escape as Dropdown: a board column scrolls its own cards, so an
@@ -170,6 +175,7 @@ export function StatusSelect({
   useCloseOnScroll(open, close);
 
   function toggle() {
+    if (offer.busy) return reopen("delivered_and_uploaded");
     if (open) return setOpen(false);
     // never narrower than the longest stage name; the pill's menu hangs from
     // its right edge, being wider than the pill
@@ -178,7 +184,7 @@ export function StatusSelect({
   }
 
   const extraField = pendingTo ? extraFieldFor(pendingTo, workflow) : undefined;
-  const { hasOffer } = offer;
+  const { hasOffer, busy: copying, progress } = offer;
 
   // The "one more thing before this move" prompt (a Frame.io link on submit,
   // the final Drive link on delivery), and the place a refused move explains
@@ -227,28 +233,21 @@ export function StatusSelect({
                 // the grade goes with the delivery: without it the files were
                 // copied, then the move was refused for want of one
                 if (grading && !grade) return setError("Pick a grade for this video.");
-                // the copy and the move go on behind a closed prompt; one that
-                // fails brings it back, the reason shown with the files
                 const to = pendingTo!;
-                dialogRef.current?.close();
-                setWorking(true);
-                offer
-                  .copy(files, async (driveLink) => {
-                    setInputValue(driveLink);
-                    if (grading) onGrade?.(grade);
-                    const reason = await commit(to, { driveLink, ...(grading ? { grade } : {}) });
-                    if (reason && grading) onGrade?.(null);
-                    return reason;
-                  })
-                  .then((done) => {
-                    setWorking(false);
-                    if (!done) reopen(to);
-                  });
+                setError(null);
+                offer.copy(files, async (driveLink) => {
+                  setInputValue(driveLink);
+                  if (grading) onGrade?.(grade);
+                  const reason = await commit(to, { driveLink, ...(grading ? { grade } : {}) });
+                  if (reason && grading) onGrade?.(null);
+                  return reason;
+                });
               }}
             />
             {hasOffer && <p className="text-[12px] text-muted">Or, if you re-rendered it yourself:</p>}
             <input
               autoFocus={!hasOffer && !grading}
+              disabled={copying}
               value={inputValue}
               onChange={(e) => {
                 setInputValue(e.target.value);
@@ -256,7 +255,7 @@ export function StatusSelect({
               }}
               placeholder={extraField.placeholder}
               aria-invalid={!!error}
-              className={`rounded-md border bg-surface-2 px-2 py-1 text-sm ${error ? "border-red-400/60" : "border-border"}`}
+              className={`rounded-md border bg-surface-2 px-2 py-1 text-sm disabled:opacity-60 ${error ? "border-red-400/60" : "border-border"}`}
             />
               </>
             )}
@@ -271,11 +270,11 @@ export function StatusSelect({
                 onClick={() => dialogRef.current?.close()}
                 className="btn btn-ghost"
               >
-                Cancel
+                {copying ? "Close" : "Cancel"}
               </button>
               <button
                 type="submit"
-                disabled={working}
+                disabled={working || copying}
                 className={`btn disabled:opacity-60 ${hasOffer ? "btn-ghost" : "btn-glow"}`}
               >
                 Confirm
@@ -314,15 +313,21 @@ export function StatusSelect({
       <div ref={menuRef} className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
         <button
           ref={triggerRef}
-          aria-haspopup="menu"
+          aria-haspopup={copying ? "dialog" : "menu"}
           aria-expanded={open}
           type="button"
           onClick={toggle}
-          title={stageMeaning(optimisticStatus, workflow)}
+          title={copying ? "Copying to Drive" : stageMeaning(optimisticStatus, workflow)}
           className={`status-pop flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[optimisticStatus]}`}
         >
-          {stageLabel(optimisticStatus, workflow)}
-          {working ? <Loader2 size={11} className="animate-spin motion-reduce:animate-none" aria-label="Saving" /> : <ChevronDown size={11} />}
+          {progress !== null ? (
+            <Progress value={progress} className="w-24" />
+          ) : (
+            <>
+              {stageLabel(optimisticStatus, workflow)}
+              {working ? <Loader2 size={11} className="animate-spin motion-reduce:animate-none" aria-label="Saving" /> : <ChevronDown size={11} />}
+            </>
+          )}
         </button>
         {open && position && (
           <div
@@ -350,7 +355,7 @@ export function StatusSelect({
   // Once the client has signed off, "delivered" is the one action that
   // matters here — surface it as its own button instead of burying it in
   // the full status list (ops can still reach every other status below).
-  const isFinalReady = optimisticStatus === "final_export_ready" && options.includes("delivered_and_uploaded");
+  const isFinalReady = optimisticStatus === "final_export_ready" && options.includes("delivered_and_uploaded") && !copying;
   const dropdownOptions = isFinalReady ? options.filter((o) => o !== "delivered_and_uploaded") : options;
 
   return (
@@ -366,15 +371,21 @@ export function StatusSelect({
       )}
       <button
         ref={triggerRef}
-          aria-haspopup="menu"
+          aria-haspopup={copying ? "dialog" : "menu"}
           aria-expanded={open}
         type="button"
         onClick={toggle}
-        title={stageMeaning(optimisticStatus, workflow)}
+        title={copying ? "Copying to Drive" : stageMeaning(optimisticStatus, workflow)}
         className="btn btn-sm btn-glow flex w-full min-w-0 items-center justify-between gap-1"
       >
-        <span className="truncate">{stageLabel(optimisticStatus, workflow)}</span>
-        {working ? <Loader2 size={13} className="shrink-0 animate-spin motion-reduce:animate-none" aria-label="Saving" /> : <ChevronDown size={13} className="shrink-0" />}
+        {progress !== null ? (
+          <Progress value={progress} className="w-full" />
+        ) : (
+          <>
+            <span className="truncate">{stageLabel(optimisticStatus, workflow)}</span>
+            {working ? <Loader2 size={13} className="shrink-0 animate-spin motion-reduce:animate-none" aria-label="Saving" /> : <ChevronDown size={13} className="shrink-0" />}
+          </>
+        )}
       </button>
       {open && position && (
         <div

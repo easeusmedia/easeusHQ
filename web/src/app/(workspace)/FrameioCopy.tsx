@@ -1,41 +1,124 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Copy, Loader2 } from "lucide-react";
-import { copyFrameioFileToDrive, frameioFilesFor, type DeliverableFile, type FileRef } from "./actions";
+import { frameioFilesFor, type DeliverableFile, type FileRef } from "./actions";
 import { Checkbox } from "./Checkbox";
+import { Progress } from "./Progress";
+
+// Copies going on, by what they deliver ("task:<id>", "file:<id>"), kept
+// here rather than in the prompt: the prompt stays open showing how far,
+// can be closed and opened again from the card's bar (Abhishek, 7 Dec 2026),
+// and a card shown again (the list view, coming back to the page) still
+// knows. Gone once delivered; a failed one stays to say why.
+type CopyJob = { files: DeliverableFile[]; at: number; done: number[]; state: "copying" | "delivering" | "failed"; why?: string };
+const jobs = new Map<string, CopyJob>();
+const listeners = new Set<() => void>();
+const keyOf = (work: FileRef) => ("task" in work ? `task:${work.task}` : `file:${work.file}`);
+const running = () => [...jobs.values()].some((j) => j.state !== "failed");
+
+// leaving the site mid-copy stops it: the browser asks first
+function hold(e: BeforeUnloadEvent) {
+  if (running()) e.preventDefault();
+}
+
+function changed() {
+  if (running()) window.addEventListener("beforeunload", hold);
+  else window.removeEventListener("beforeunload", hold);
+  for (const fn of listeners) fn();
+}
+
+function set(key: string, change: Partial<CopyJob> | ((j: CopyJob) => Partial<CopyJob>) | null) {
+  const was = jobs.get(key);
+  if (change === null) jobs.delete(key);
+  else if (was) jobs.set(key, { ...was, ...(typeof change === "function" ? change(was) : change) });
+  changed();
+}
+
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
+// how far, 0 to 1, by size (each file the same when Frame.io doesn't say)
+const progressOf = (j: CopyJob) => {
+  const total = j.files.reduce((n, f) => n + (f.size ?? 0), 0);
+  return total ? j.files.reduce((n, f, i) => n + (f.size ?? 0) * j.done[i], 0) / total : j.done.reduce((a, b) => a + b, 0) / j.files.length;
+};
+
+// One file across, through api/drive-copy, which says how far as it goes.
+async function copyOne(work: FileRef, fileId: string, onProgress: (done: number) => void): Promise<{ url?: string; error?: string }> {
+  const res = await fetch("/api/drive-copy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ref: work, fileId }) });
+  if (!res.ok || !res.body) return { error: "The copy couldn't start. Try again." };
+  const lines = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let answer: { url?: string; error?: string } = { error: "The copy didn't finish. Try again." };
+  let rest = "";
+  for (;;) {
+    const { value, done } = await lines.read();
+    if (done) break;
+    const parts = (rest + value).split("\n");
+    rest = parts.pop() ?? "";
+    for (const part of parts) {
+      const line = JSON.parse(part) as { n?: number; of?: number; url?: string; error?: string };
+      if (typeof line.n === "number") onProgress(line.of ? line.n / line.of : 0);
+      else answer = line;
+    }
+  }
+  return answer;
+}
 
 // Copying what's on Frame.io to Drive as the delivery: the same in the
 // stage prompt (StatusSelect) and a project file's Approve (ApproveFile).
-export function useFrameioCopy(work: FileRef) {
+// when.done: delivered; when.failed: a copy or its delivery didn't go
+// through (also when a card comes back to one that failed while it was away).
+export function useFrameioCopy(work: FileRef, when: { done?: () => void; failed?: () => void } = {}) {
+  const key = keyOf(work);
   // what Frame.io has for it, once the prompt asks
-  const [fio, setFio] = useState<{
-    state: "idle" | "loading" | "ready" | "copying" | "copied" | "unavailable";
+  const [found, setFound] = useState<{
+    state: "idle" | "loading" | "ready" | "unavailable";
     files?: DeliverableFile[];
     // which of several files to deliver, by id
     picked?: string[];
-    // which of them is being copied ("1 of 2")
-    step?: string;
     why?: string;
   }>({ state: "idle" });
-  // a copy carries on if the prompt is closed; opening it again shows that
-  // one rather than offering to start a second
-  const copying = useRef(false);
+  const job = useSyncExternalStore(
+    subscribe,
+    () => jobs.get(key),
+    () => undefined,
+  );
+  const busy = !!job && job.state !== "failed";
+
+  // tell the card when its copy ends, however it ends
+  const handlers = useRef(when);
+  useEffect(() => {
+    handlers.current = when;
+  });
+  const before = useRef<CopyJob | undefined>(undefined);
+  useEffect(() => {
+    const was = before.current;
+    before.current = job;
+    if (job?.state === "failed" && was?.state !== "failed") handlers.current.failed?.();
+    else if (!job && was && was.state !== "failed") handlers.current.done?.();
+  }, [job]);
 
   // Offered only on delivery, and only when there's a review link to copy
   // from. Loaded when the prompt opens rather than up front — it's a round
   // trip to Frame.io, and most status changes aren't deliveries.
   async function offer() {
-    setFio({ state: "loading" });
+    setFound({ state: "loading" });
     const res: Awaited<ReturnType<typeof frameioFilesFor>> = await frameioFilesFor(work).catch(() => ({ error: "Couldn't reach Frame.io." }));
-    if (res.error || !res.files?.length) return setFio({ state: "unavailable", why: res.error ?? "Nothing in that share." });
-    setFio({ state: "ready", files: res.files, picked: res.files.filter((f) => f.picked).map((f) => f.id) });
+    if (res.error || !res.files?.length) return setFound({ state: "unavailable", why: res.error ?? "Nothing in that share." });
+    setFound({ state: "ready", files: res.files, picked: res.files.filter((f) => f.picked).map((f) => f.id) });
   }
 
-  // as the prompt opens: nothing yet, or what Frame.io has
+  // as the prompt opens: nothing yet, or what Frame.io has. One under way
+  // shows itself instead; one that failed is let go, to start afresh.
   function open(hasReview: boolean) {
-    if (copying.current) return;
-    setFio({ state: "idle" });
+    if (busy) return;
+    if (job) set(key, null);
+    setFound({ state: "idle" });
     if (hasReview) offer();
   }
 
@@ -45,33 +128,44 @@ export function useFrameioCopy(work: FileRef) {
   // delivered once they're all in Drive: a share holding a trailer and its
   // vertical format used to deliver on whichever was pressed, and the other
   // never went (Abhishek, 1 Dec 2026). deliver: why it failed, or null.
-  // Resolves true once delivered, false if it wasn't (the reason is shown in the offer).
-  async function copy(files: DeliverableFile[], deliver: (driveLink: string) => Promise<string | null>): Promise<boolean> {
-    if (!files.length || copying.current) return false;
-    copying.current = true;
-    const failed = (why: string) => {
-      copying.current = false;
-      setFio((f) => ({ ...f, state: "ready", why }));
-      return false;
-    };
+  // It carries on whether the prompt or the card is still there.
+  async function copy(files: DeliverableFile[], deliver: (driveLink: string) => Promise<string | null>) {
+    // what's going on now, not at the last render: a double press starts one
+    const now = jobs.get(key);
+    if (!files.length || (now && now.state !== "failed")) return;
+    jobs.set(key,{ files, at: 0, done: files.map(() => 0), state: "copying" });
+    changed();
+    const failed = (why: string) => set(key, { state: "failed", why });
     const urls: string[] = [];
     for (const [i, file] of files.entries()) {
-      setFio((f) => ({ ...f, state: "copying", step: files.length > 1 ? `${i + 1} of ${files.length}` : undefined, why: undefined }));
-      const res: Awaited<ReturnType<typeof copyFrameioFileToDrive>> = await copyFrameioFileToDrive(work, file.id).catch(() => ({ error: "The copy didn't finish. Try again." }));
+      set(key, { at: i });
+      const res = await copyOne(work, file.id, (d) => set(key, (j) => ({ done: j.done.map((x, k) => (k === i ? d : x)) }))).catch(() => ({ error: "The copy didn't finish. Try again.", url: undefined }));
       if (res.error || !res.url) return failed(`${files.length > 1 ? `${file.name}: ` : ""}${res.error ?? "No link came back."}`);
       urls.push(res.url);
+      set(key, (j) => ({ done: j.done.map((x, k) => (k === i ? 1 : x)) }));
     }
     // the delivery carries the horizontal one's link, when there is one
     const driveLink = urls[Math.max(0, files.findIndex((f) => !f.vertical))];
-    setFio((f) => ({ ...f, state: "copied" }));
-    const reason = await deliver(driveLink);
+    set(key, { state: "delivering" });
+    const reason = await deliver(driveLink).catch(() => "It couldn't be delivered. Try again.");
     if (reason) return failed(reason);
-    copying.current = false;
-    return true;
+    set(key, null);
   }
 
-  const pickFile = (id: string, on: boolean) =>
-    !copying.current && setFio((f) => ({ ...f, why: undefined, picked: on ? [...(f.picked ?? []), id] : f.picked?.filter((x) => x !== id) }));
+  const pickFile = (id: string, on: boolean) => !busy && setFound((f) => ({ ...f, picked: on ? [...(f.picked ?? []), id] : f.picked?.filter((x) => x !== id) }));
+
+  // what the prompt shows: what Frame.io has, or the copy under way (or
+  // failed), with the files it took when the prompt has none of its own
+  const fio = job
+    ? {
+        ...found,
+        state: job.state === "failed" ? ("ready" as const) : job.state,
+        files: found.files ?? job.files,
+        picked: found.files ? found.picked : job.files.map((f) => f.id),
+        step: job.files.length > 1 ? `${job.at + 1} of ${job.files.length}` : undefined,
+        why: job.why,
+      }
+    : found;
 
   return {
     fio,
@@ -80,7 +174,10 @@ export function useFrameioCopy(work: FileRef) {
     pickFile,
     // whether Frame.io is offering to do this delivery for them
     hasOffer: fio.state !== "idle" && fio.state !== "unavailable" && !!fio.files?.length,
-    busy: fio.state === "copying" || fio.state === "copied",
+    busy,
+    // how far the copy is, 0 to 1 (1 while it's being delivered)
+    progress: job && busy ? (job.state === "delivering" ? 1 : progressOf(job)) : null,
+    delivering: job?.state === "delivering",
   };
 }
 
@@ -125,19 +222,19 @@ export function FrameioOffer({ offer, onCopy, disabled = false }: { offer: Retur
               <div key={f.id}>{about}</div>
             );
           })}
-          <button
-            type="button"
-            onClick={() => onCopy(chosen)}
-            disabled={disabled || fio.state !== "ready" || !chosen.length || chosen.some((f) => !f.ready)}
-            className="btn btn-sm btn-glow w-full disabled:opacity-60"
-          >
-            {fio.state === "copying" || fio.state === "copied" ? <Loader2 size={12} className="animate-spin motion-reduce:animate-none" /> : <Copy size={12} />}
-            {fio.state === "copying"
-              ? `Copying ${fio.step ? `${fio.step} ` : ""}to Drive…`
-              : fio.state === "copied"
-                ? "Delivering…"
-                : `Copy ${chosen.length > 1 ? `${chosen.length} files ` : ""}to Drive and deliver`}
-          </button>
+          {offer.progress !== null ? (
+            <Progress value={offer.progress} label={offer.delivering ? "Delivering…" : `Copying ${"step" in fio && fio.step ? `${fio.step} ` : ""}to Drive`} className="min-h-8 text-xs" />
+          ) : (
+            <button
+              type="button"
+              onClick={() => onCopy(chosen)}
+              disabled={disabled || fio.state !== "ready" || !chosen.length || chosen.some((f) => !f.ready)}
+              className="btn btn-sm btn-glow w-full disabled:opacity-60"
+            >
+              <Copy size={12} />
+              {`Copy ${chosen.length > 1 ? `${chosen.length} files ` : ""}to Drive and deliver`}
+            </button>
+          )}
           {fio.why && <p className="text-[12px] text-red-300">{fio.why}</p>}
         </div>
       )}
