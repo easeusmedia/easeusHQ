@@ -45,7 +45,12 @@ const AROUND = /\b(post(s|ing|ed)?|schedul\w*|captions?|copy|covers?|upload(s|in
 const FIX = /\b(fix(es|ed|ing)?|rectif\w*|correct(ions?|ed|ing)?|amend(s|ed|ing|ments?)?|updat(e|es|ed|ing)|revis(e|ed|ing|ions?)|redo|re-do|rework)\b/i;
 
 export function typesOf(tags: string[], title: string): string[] {
-  if (FIX.test(title)) return [];
+  return FIX.test(title) ? [] : kindsOf(tags, title);
+}
+
+// Its kind of work, a fix to one included: where its file goes in Drive (a
+// revised reel is still a reel, in Reels; Abhishek, 8 Dec 2026)
+export function kindsOf(tags: string[], title: string): string[] {
   // tagged with other kinds of work only (Reel curation, a post): none
   if (tags.length) {
     const bonus = /bonus/i.test(title);

@@ -6,12 +6,13 @@ import { ourComment } from "./frameioFeedback";
 import { parseStageChange } from "./stages";
 import { linkDeliverables } from "./deliverableLink";
 import { dayOf } from "./editorKpi";
-import { changeNotes, movesBack, openChanges, revisedTitle, unread, type Read } from "./clientChanges.ts";
+import { changeNotes, movesBack, openChanges, unread, type Read } from "./clientChanges.ts";
 
 // The client's changes (Abhishek, 4 Dec 2026): what went to them for
-// approval stays done, and a new task revises it ("… Revised"): the same
-// person, project and kind of work, its file and Frame.io link handed on, in
-// Revision requested with the changes as its notes, due today. Made from the
+// approval stays done, and a new task revises it: the same name (Abhishek,
+// 8 Dec 2026: "Reel 4", never "Reel 4 Revised"), person, project and kind
+// of work, its file and Frame.io link handed on, in Revision requested with
+// the changes as its notes, due today. Made from the
 // comments on its Frame.io link (lib/clientChanges openChanges), read by
 // Claude (Haiku, through the meter): a comment it can't make out counts as a
 // change too, so nothing the client asked for is missed. Each comment is read
@@ -31,7 +32,8 @@ export async function reviseTask(id: string, { notes, actorId, newId = randomUUI
           revisionOfId: t.id,
           projectId: t.projectId,
           assignedToId: t.assignedToId,
-          title: revisedTitle(t.title),
+          title: t.title,
+          originalTitle: t.originalTitle,
           status: "revision_requested",
           reviewNotes: notes,
           workflow: t.workflow,

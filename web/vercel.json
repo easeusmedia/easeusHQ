@@ -13,5 +13,10 @@
       "**": false,
       "main": true
     }
+  },
+  "functions": {
+    "src/app/api/drive-copy/route.ts": {
+      "supportsCancellation": true
+    }
   }
 }

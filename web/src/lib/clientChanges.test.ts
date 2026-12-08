@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changeNotes, movesBack, openChanges, revisedTitle, unread } from "./clientChanges.ts";
+import { changeNotes, movesBack, openChanges, unread } from "./clientChanges.ts";
 
 test("the newest cut's open comments since it first reached the client, each read once", () => {
   const since = new Date("2026-12-03T14:00:00Z");
@@ -31,10 +31,4 @@ test("the notes are the comments, as written, with who left them", () => {
     ]),
     "Client: Make the logo bigger\nEditor B: Noted",
   );
-});
-
-test("a revision's name counts up", () => {
-  assert.equal(revisedTitle("Trailer A"), "Trailer A Revised");
-  assert.equal(revisedTitle("Trailer A Revised"), "Trailer A Revised 2");
-  assert.equal(revisedTitle("Trailer A Revised 2"), "Trailer A Revised 3");
 });

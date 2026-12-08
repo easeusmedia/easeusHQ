@@ -38,7 +38,7 @@ async function linkOne(id: string, delivering: boolean, oldLink: string | null, 
   });
   if (!task) return;
   // a revision (lib/clientChangesCheck reviseTask) keeps the file it was
-  // handed, under its own name ("… Revised"), and takes no other
+  // handed, under its own name, and takes no other
   const revision = !!task.revisionOfId;
   // production work only: internal work and to-dos are never a deliverable
   const types = task.internal || task.workflow === "todo" ? [] : typesOf(task.tags.map((t) => t.name), task.originalTitle ?? task.title);

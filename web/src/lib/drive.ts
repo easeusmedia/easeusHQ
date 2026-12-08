@@ -361,15 +361,17 @@ export async function exportFolder(
 // in memory: the response body is piped into Drive's resumable upload as it
 // arrives. A finished video is hundreds of megabytes, and buffering one
 // would be the difference between working and falling over. sent: how many
-// bytes have gone through so far, as they go.
+// bytes have gone through so far, as they go. signal: stops it part way, and
+// Drive keeps nothing of an upload that didn't finish.
 export async function uploadFromUrl(
   source: string,
   file: { name: string; type: string; size: number },
   folderId: string,
-  sent?: (bytes: number) => void
+  sent?: (bytes: number) => void,
+  signal?: AbortSignal
 ): Promise<{ id: string; url: string }> {
   const session = await resumableUploadUrl(file, folderId);
-  const download = await fetch(source);
+  const download = await fetch(source, { signal });
   if (!download.ok || !download.body) throw new Error(`Couldn't fetch the file (${download.status}).`);
   let bytes = 0;
   const stream = sent
@@ -387,6 +389,7 @@ export async function uploadFromUrl(
     method: "PUT",
     headers: { "Content-Type": file.type || "application/octet-stream", "Content-Length": String(file.size) },
     body: stream,
+    signal,
     // required by Node/undici when the body is a stream
     duplex: "half",
   } as RequestInit & { duplex: "half" });

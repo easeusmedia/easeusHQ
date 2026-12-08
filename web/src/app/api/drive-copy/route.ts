@@ -8,7 +8,8 @@ export const maxDuration = 800;
 // A file copied from Frame.io to Drive for its delivery, telling the page
 // how far it is as it goes (Abhishek, 7 Dec 2026: a bar with its percentage),
 // one line of JSON at a time: { n, of } in bytes, then the copy's own answer
-// ({ url, path } or { error }).
+// ({ url, path } or { error }). The page cancelling it, or going, stops the
+// copy (vercel.json lets this one know: supportsCancellation).
 export async function POST(request: Request) {
   // only from the app's own pages: the sign-in cookie alone would let another site start one
   if (request.headers.get("origin") !== originOf(request.headers)) return new Response("Not allowed.", { status: 403 });
@@ -18,9 +19,11 @@ export async function POST(request: Request) {
   if (!valid || typeof body?.fileId !== "string") return Response.json({ error: "That isn't a file to copy." }, { status: 400 });
 
   const encoder = new TextEncoder();
+  const stop = new AbortController();
+  request.signal.addEventListener("abort", () => stop.abort());
   const stream = new ReadableStream<Uint8Array>({
+    cancel: () => stop.abort(),
     async start(out) {
-      // the page may have gone: the copy finishes all the same
       const send = (line: object) => {
         try {
           out.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
@@ -33,7 +36,7 @@ export async function POST(request: Request) {
         if (now - last < 250 && n < of) return;
         last = now;
         send({ n, of });
-      }).catch(() => ({ error: "The copy didn't finish. Try again." }));
+      }, stop.signal).catch(() => ({ error: "The copy didn't finish. Try again." }));
       send(answer);
       try {
         out.close();

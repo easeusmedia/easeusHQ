@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extraName, kindOf, numberOf, pickSlot, typesOf, type Slot } from "./deliverableMatch.ts";
+import { extraName, kindOf, kindsOf, numberOf, pickSlot, typesOf, type Slot } from "./deliverableMatch.ts";
 
 const slot = (id: string, name: string, contentType: string, due: string, extra: Partial<Slot> = {}): Slot => ({ id, name, contentType, due, sortOrder: 0, taskId: null, link: null, ...extra });
 // Jan Birley, as the blueprint made it
@@ -31,6 +31,9 @@ test("a task's kind comes from its tags, else its title", () => {
   assert.deepEqual(typesOf(["Reel"], "Update Reel 3 captions"), []);
   assert.deepEqual(typesOf(["Trailer"], "Trailer revisions"), []);
   assert.deepEqual(typesOf(["Trailer"], "CL Trailer Edit"), ["Reel Trailer"]);
+  // but its kind of work is still known, for its Drive folder
+  assert.deepEqual(kindsOf(["Reel"], "Matt Porter Reel 4 Revised"), ["Reel"]);
+  assert.deepEqual(kindsOf([], "Reel 4 Revised"), ["Reel"]);
 });
 
 test("the number in a name", () => {

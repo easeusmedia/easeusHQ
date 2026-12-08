@@ -19,9 +19,3 @@ export const changeNotes = (comments: { text: string; byClient: boolean; by: str
 export type Read = { changes: boolean; understood: boolean };
 // back to Revision requested: a change asked for, or Claude couldn't tell
 export const movesBack = (r: Read) => r.changes || !r.understood;
-
-// A revision's name: "Matt Porter Trailer Revised", then "… Revised 2"
-export function revisedTitle(title: string): string {
-  const m = /^(.*) Revised(?: (\d+))?$/.exec(title);
-  return m ? `${m[1]} Revised ${Number(m[2] ?? 1) + 1}` : `${title} Revised`;
-}
