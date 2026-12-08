@@ -1,6 +1,6 @@
 import { createSign } from "crypto";
 import { prisma } from "./prisma";
-import { isTypeFolder, matchFolder, projectFolderScore, typeFolder } from "./driveNames";
+import { isTypeFolder, matchFolder, normalizeFolderName, projectFolderScore, typeFolder } from "./driveNames";
 
 // Uploading to the company's Google Drive.
 //
@@ -261,6 +261,76 @@ export async function updateFolder(id: string, change: { name?: string; move?: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(change.name ? { name: change.name } : {}),
   });
+}
+
+// ---- Creative Exports by hand, for Nyra (Abhishek, 8 Dec 2026: "moving,
+// file management, recovery ... anything we can do manually") ----
+// Finding, restoring, moving and renaming; never deleting (drive-never-delete).
+export type DriveItem = { id: string; name: string; folder: boolean; parents: string[]; trashed: boolean; size?: number; path: string };
+const ITEM = "id,name,mimeType,parents,trashed,size";
+type RawItem = { id: string; name: string; mimeType: string; parents?: string[]; trashed?: boolean; size?: string };
+const asItem = (f: RawItem, path: string): DriveItem => ({ id: f.id, name: f.name, folder: f.mimeType === "application/vnd.google-apps.folder", parents: f.parents ?? [], trashed: !!f.trashed, ...(f.size ? { size: Number(f.size) } : {}), path });
+
+// One file or folder by its id, with its path from Creative Exports; null
+// when Drive won't show it or it's elsewhere in the Drive
+export async function exportsItem(id: string): Promise<DriveItem | null> {
+  const f = (await driveFetch(`drive/v3/files/${id}?fields=${ITEM}&${SHARED}`, { method: "GET" }).catch(() => null)) as RawItem | null;
+  if (!f) return null;
+  const base = (await driveSettings())[DRIVE_SETTINGS.exportsFolderName] ?? "Creative Exports";
+  const where = await driveLocation(`https://drive.google.com/${f.mimeType === "application/vnd.google-apps.folder" ? "drive/folders" : "file/d"}/${f.id}`);
+  const path = f.mimeType === "application/vnd.google-apps.folder" ? where : where && `${where} / ${f.name}`;
+  return path?.startsWith(base) ? asItem(f, path) : null;
+}
+
+// By its name (or all of them), in Creative Exports, in the bin or out of
+// it; each folder above is asked for once however many share it
+export async function findInExports(name: string, { trashed = false, max = 15 } = {}): Promise<DriveItem[]> {
+  const s = await driveSettings();
+  const top = s[DRIVE_SETTINGS.exportsFolderId];
+  const base = s[DRIVE_SETTINGS.exportsFolderName] ?? "Creative Exports";
+  const q = `${name ? `name contains '${name.replace(/[\\']/g, (c) => `\\${c}`)}' and ` : ""}trashed=${trashed}`;
+  const found = await driveFetch(`drive/v3/files?q=${encodeURIComponent(q)}&fields=files(${ITEM})&pageSize=${max}&${SHARED}`, { method: "GET" });
+  const seen = new Map<string, Promise<RawItem | null>>();
+  const get = (id: string) => {
+    if (!seen.has(id)) seen.set(id, driveFetch(`drive/v3/files/${id}?fields=id,name,parents&${SHARED}`, { method: "GET" }).catch(() => null));
+    return seen.get(id)!;
+  };
+  const pathOf = async (f: RawItem) => {
+    const names = [f.name.trim()];
+    let at = f.parents?.[0];
+    for (let i = 0; at && i < 10; i++) {
+      if (at === top) return [base, ...names].join(" / ");
+      const up = await get(at);
+      if (!up) return null;
+      names.unshift(up.name.trim());
+      at = up.parents?.[0];
+    }
+    return null;
+  };
+  const items = await Promise.all(((found.files ?? []) as RawItem[]).map(async (f) => ((p) => (p ? asItem(f, p) : null))(await pathOf(f))));
+  return items.filter((x): x is DriveItem => !!x);
+}
+
+// By its path from Creative Exports ("Courageous Leaders / 2026 / Reels")
+export async function exportsItemAt(path: string): Promise<DriveItem | null> {
+  const s = await driveSettings();
+  const base = s[DRIVE_SETTINGS.exportsFolderName] ?? "Creative Exports";
+  const parts = path.split("/").map((x) => x.trim()).filter(Boolean);
+  if (parts[0] && normalizeFolderName(parts[0]) === normalizeFolderName(base)) parts.shift();
+  let at = { id: s[DRIVE_SETTINGS.exportsFolderId], name: base, folder: true, path: base, parents: [] as string[] };
+  for (const part of parts) {
+    const here = await children(at.id);
+    const hit = here.find((c) => c.name.trim().toLowerCase() === part.toLowerCase()) ?? here.find((c) => normalizeFolderName(c.name) === normalizeFolderName(part));
+    if (!hit) return null;
+    at = { id: hit.id, name: hit.name, folder: hit.folder, path: `${at.path} / ${hit.name.trim()}`, parents: [at.id] };
+    if (!hit.folder && part !== parts[parts.length - 1]) return null;
+  }
+  return { ...at, trashed: false };
+}
+
+// Out of the bin, where it was
+export async function restoreItem(id: string): Promise<void> {
+  await driveFetch(`drive/v3/files/${id}?fields=id&${SHARED}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: false }) });
 }
 
 export async function folderLike(name: string, parentId: string): Promise<{ id: string; url: string }> {

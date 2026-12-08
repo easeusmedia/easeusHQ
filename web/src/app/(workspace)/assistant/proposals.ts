@@ -12,6 +12,7 @@ import { moveWorkTask } from "../my-tasks/actions";
 import { updateInvoiceStatus } from "../clients/actions";
 import { findPerson, findTask } from "./tools";
 import { applyAdd, applyEdit, prepareAdd, prepareEdit } from "./edits";
+import { applyFile, prepareFile } from "./files";
 import { withUndo } from "@/lib/undo";
 
 // A change the assistant wants to make, checked against the database and
@@ -21,7 +22,7 @@ import { withUndo } from "@/lib/undo";
 // proposed and when it's confirmed.
 
 export type Proposal = {
-  action: "task_status" | "task_due" | "task_assign" | "employee" | "feedback" | "invoice_status" | "edit" | "add";
+  action: "task_status" | "task_due" | "task_assign" | "employee" | "feedback" | "invoice_status" | "edit" | "add" | "file";
   targetId: string;
   // "other": anything edits.ts looks after (a client, a stage, a new to-do…)
   target: "task" | "work" | "person" | "invoice" | "other";
@@ -45,7 +46,8 @@ function statusFor(kind: "task" | "work", v: string): string | null {
 }
 
 // From the tool's input to a checked proposal, or a reason it can't be done.
-export async function prepare(input: { action?: string; ref?: string; changes?: Record<string, unknown> }): Promise<Proposal | string> {
+// question: the admin's own words, to tell apart things named alike
+export async function prepare(input: { action?: string; ref?: string; changes?: Record<string, unknown> }, question = ""): Promise<Proposal | string> {
   const c = input.changes ?? {};
   const ref = str(input.ref);
   if (!ref) return "Say which item: its ref or name.";
@@ -158,6 +160,9 @@ export async function prepare(input: { action?: string; ref?: string; changes?: 
       return prepareEdit(ref, c);
     case "add":
       return prepareAdd(ref, c);
+    // project files, Frame.io to Drive, and Creative Exports itself
+    case "file":
+      return prepareFile(ref, c, question);
   }
   return "That isn't something I can change.";
 }
@@ -165,8 +170,8 @@ export async function prepare(input: { action?: string; ref?: string; changes?: 
 // The admin pressed Confirm: checked again from scratch, then done the same
 // way the app's own screens do it.
 export async function apply(p: Proposal, actorId: string): Promise<string | null> {
-  if (p.action === "edit" || p.action === "add") {
-    const failed = await (p.action === "edit" ? applyEdit(p) : applyAdd(p));
+  if (p.action === "edit" || p.action === "add" || p.action === "file") {
+    const failed = await (p.action === "edit" ? applyEdit(p) : p.action === "add" ? applyAdd(p) : applyFile(p));
     if (!failed) revalidatePath("/", "layout");
     return failed;
   }

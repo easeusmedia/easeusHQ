@@ -356,12 +356,12 @@ export function Assistant({ name }: { name: string }) {
                     return (
                       <div key={pi} className="rounded-xl border border-border bg-surface-2/40 p-3">
                         <p className="text-[12px] text-muted">Change to confirm</p>
-                        <p className="font-medium">{p.title}</p>
+                        <p className="font-medium break-words [overflow-wrap:anywhere]">{p.title}</p>
                         <dl className="mt-2 flex flex-col gap-1 text-xs">
                           {p.lines.map((l) => (
                             <div key={l.field} className="flex gap-2">
                               <dt className="w-20 shrink-0 text-muted">{l.field}</dt>
-                              <dd className="min-w-0">
+                              <dd className="min-w-0 break-words [overflow-wrap:anywhere]">
                                 {l.from && <span className="text-muted line-through decoration-muted/50">{l.from}</span>}
                                 {l.from && <span className="text-muted"> → </span>}
                                 <span>{l.to}</span>

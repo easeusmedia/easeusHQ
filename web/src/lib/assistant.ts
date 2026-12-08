@@ -70,7 +70,8 @@ export const clipText = clip;
 export type Named = { id: string; name: string; where?: string };
 export function pickByName<T extends Named>(rows: T[], q: string, what: string, hint = ""): T | string {
   const s = q.toLowerCase();
-  const byId = rows.filter((r) => r.id === q);
+  // by id, or by the ref the tools show (its first 8 characters)
+  const byId = rows.filter((r) => r.id === q || (q.length >= 8 && /^[0-9a-f-]+$/i.test(q) && r.id.startsWith(q)));
   if (byId.length === 1) return byId[0];
   const exact = rows.filter((r) => r.name.toLowerCase() === s);
   let hits = exact.length ? exact : rows.filter((r) => r.name.toLowerCase().includes(s));

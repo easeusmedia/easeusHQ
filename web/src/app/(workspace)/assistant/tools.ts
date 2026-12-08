@@ -11,6 +11,7 @@ import { clipText } from "@/lib/assistant";
 import { leadEmails, podcastName } from "@/lib/space";
 import { haystack, leadTerms, searchLeads } from "@/lib/leadSearch";
 import type { Tool } from "@/lib/ai";
+import { binRows, driveRows } from "./files";
 import { loadPerformance, repeatedMistakes } from "../performance/data";
 import { billingCycle, loadFinance, money } from "../finance/data";
 
@@ -81,17 +82,17 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "records",
-    description: "Any other part of the dashboard, a table at a time, one line a row: leads (Sales and Leadwell; q finds a lead by anything it's known by: name, podcast, a person, email, handle, pasted link, country, board or stage; a typo too), boards, stages, properties, messages (Sales templates), files, notices, documents, deliverables, onboarding, contracts, invoices, departments, roles, kinds (of work), client_tags, mistake_types, social, emails (tracked), inbox. q: words to look for.",
+    description: "Any other part of the dashboard, a table at a time, one line a row: leads (Sales and Leadwell; q finds a lead by anything it's known by: name, podcast, a person, email, handle, pasted link, country, board or stage; a typo too), boards, stages, properties, messages (Sales templates), files (project files), drive (Creative Exports: q a folder path like 'Client / 2026 / Project', a link or a name; what's in it), bin (Drive's bin, from Creative Exports), notices, documents, deliverables, onboarding, contracts, invoices, departments, roles, kinds (of work), client_tags, mistake_types, social, emails (tracked), inbox. q: words to look for.",
     input_schema: { type: "object", properties: { table: { type: "string" }, q: { type: "string" } }, required: ["table"] },
   },
   {
     name: "propose",
     description:
-      "Propose a change. Nothing changes until the admin confirms it in the panel, so say what you proposed. action and changes: task_status {status}; task_due {due: yyyy-mm-dd}; task_assign {person}; employee {phone, email, position, department, salary, status: active|on_leave|former, joined, type: full_time|part_time|freelance|intern, notes}; feedback {kind: mistake|creative (a change for that video only, not counted)|positive|negative|guidance (a tip for the future, not scored), category (a mistake's type), body, day, points (required for positive or negative)}; invoice_status {status: draft|ready|sent|paid|overdue}; edit {kind: client|project|contract|department|role|board|portal|stage|tag|task|lead|file|property|message|deliverable|client_tag|document|step|mistake_type|kind|person, and what changes: name (title for a task, lead, document or step), color (stage or tag), status (client, project, contract), niche (client), stage or person (lead); board or client whenever the admin names one}; add {kind: todo {title, person, due}|notice {body}|lead {title, board}|department {name}|role {name, department}|stage {name, board, color}|client {name, niche}}. ref: the task's title or ref, the person's name, the invoice number, or the thing's current name (for add, the new one); no need to search first. Nothing can be deleted from here.",
+      "Propose a change. Nothing changes until the admin confirms it in the panel, so say what you proposed. action and changes: task_status {status}; task_due {due: yyyy-mm-dd}; task_assign {person}; employee {phone, email, position, department, salary, status: active|on_leave|former, joined, type: full_time|part_time|freelance|intern, notes}; feedback {kind: mistake|creative (a change for that video only, not counted)|positive|negative|guidance (a tip for the future, not scored), category (a mistake's type), body, day, points (required for positive or negative)}; invoice_status {status: draft|ready|sent|paid|overdue}; edit {kind: client|project|contract|department|role|board|portal|stage|tag|task|lead|file|property|message|deliverable|client_tag|document|step|mistake_type|kind|person, and what changes: name (title for a task, lead, document or step), color (stage or tag), status (client, project, contract), niche (client), stage or person (lead), project, drive_link or frameio_link (task); board or client whenever the admin names one}; file {do: link {link} (a project file's link; empty clears it)|approve {link?, grade?}|swap {with: the other file} (switch their links)|add {project, name, type, link?}|copy {file?, grade?} (ref a task: its Frame.io video to Drive, then delivered)|restore (from Drive's bin)|drive_move {to: folder}|drive_rename {name}|folder {in, name} (a new Drive folder); ref: the project file or task, or the Drive file or folder by its path from Creative Exports, link or name; project or client to narrow}; add {kind: todo {title, person, due}|notice {body}|lead {title, board}|department {name}|role {name, department}|stage {name, board, color}|client {name, niche}}. ref: the task's title or ref, the person's name, the invoice number, or the thing's current name (for add, the new one); no need to search first. Nothing can be deleted from here, and nothing in Drive is ever deleted or binned.",
     input_schema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["task_status", "task_due", "task_assign", "employee", "feedback", "invoice_status", "edit", "add"] },
+        action: { type: "string", enum: ["task_status", "task_due", "task_assign", "employee", "feedback", "invoice_status", "edit", "add", "file"] },
         ref: { type: "string" },
         changes: { type: "object" },
       },
@@ -109,6 +110,7 @@ type Has = { contains: string; mode: "insensitive" };
 const line = (...parts: (string | number | null | undefined | false)[]) => parts.filter((x) => x !== null && x !== undefined && x !== false && x !== "").join(" · ");
 const flat = (s: string, n: number) => clipText(s.replace(/\s+/g, " ").trim(), n);
 const ROWS = { take: MAX_ROWS + 1 };
+const words = (has?: Has): Has[] => (has?.contains ?? "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).map((w) => ({ contains: w, mode: "insensitive" }));
 const TABLES: Record<string, (has?: Has) => Promise<string[]>> = {
   // the app's own lead search (lib/leadSearch, Abhishek 28 Nov 2026): by
   // anything a lead is known by, the board and stage it's on and who has it too
@@ -128,7 +130,8 @@ const TABLES: Record<string, (has?: Has) => Promise<string[]>> = {
   stages: async (has) => (await prisma.boardStage.findMany({ where: has ? { OR: [{ name: has }, { board: { name: has } }] } : {}, select: { id: true, name: true, board: { select: { name: true } }, _count: { select: { leads: true } } }, orderBy: { sortOrder: "asc" }, ...ROWS })).map((x) => line(ref(x.id), x.name, x.board.name, `${x._count.leads} leads`)),
   properties: async (has) => (await prisma.boardField.findMany({ where: has ? { OR: [{ name: has }, { board: { name: has } }] } : {}, select: { id: true, name: true, kind: true, required: true, board: { select: { name: true } } }, ...ROWS })).map((f) => line(ref(f.id), f.name, f.kind, f.board.name, f.required && "required")),
   messages: async (has) => (await prisma.stageMessage.findMany({ where: has ? { OR: [{ name: has }, { subject: has }, { stage: { board: { name: has } } }] } : {}, select: { id: true, name: true, channel: true, subject: true, stage: { select: { name: true, board: { select: { name: true } } } } }, ...ROWS })).map((m) => line(ref(m.id), m.name, m.channel, m.stage.board.name, m.stage.name, m.subject && `subject "${m.subject}"`)),
-  files: async (has) => (await prisma.projectAsset.findMany({ where: has ? { OR: [{ name: has }, { project: { name: has } }, { project: { client: { name: has } } }] } : {}, select: { id: true, name: true, contentType: true, link: true, dueDate: true, project: { select: { name: true, type: true, client: { select: { name: true } } } } }, ...ROWS })).map((a) => line(ref(a.id), a.name, a.contentType, a.project.client.name, a.project.name || a.project.type, a.dueDate && `due ${d(a.dueDate)}`, a.link ? "linked" : "no link yet")),
+  // word by word, each in its name, project or client ("Elle Sera Reel 1 Hannah")
+  files: async (has) => (await prisma.projectAsset.findMany({ where: { AND: words(has).map((w) => ({ OR: [{ name: w }, { project: { name: w } }, { project: { client: { name: w } } }] })) }, select: { id: true, name: true, contentType: true, link: true, dueDate: true, project: { select: { name: true, type: true, client: { select: { name: true } } } } }, ...ROWS })).map((a) => line(ref(a.id), a.name, a.contentType, a.project.client.name, a.project.name || a.project.type, a.dueDate && `due ${d(a.dueDate)}`, a.link ? "linked" : "no link yet")),
   notices: async (has) => (await prisma.notice.findMany({ where: has ? { body: has } : {}, select: { id: true, kind: true, body: true, createdAt: true, readAt: true }, orderBy: { createdAt: "desc" }, ...ROWS })).map((n) => line(ref(n.id), n.kind, flat(n.body, 140), d(n.createdAt), !n.readAt && "new")),
   documents: async (has) => (await prisma.clientDocument.findMany({ where: has ? { OR: [{ title: has }, { client: { name: has } }] } : {}, select: { id: true, title: true, content: true, client: { select: { name: true } } }, ...ROWS })).map((x) => line(ref(x.id), x.title, x.client.name, x.content && flat(x.content, 120))),
   deliverables: async (has) => (await prisma.deliverable.findMany({ where: has ? { OR: [{ name: has }, { client: { name: has } }] } : {}, select: { id: true, name: true, detail: true, client: { select: { name: true } } }, ...ROWS })).map((x) => line(ref(x.id), x.name, x.client.name, x.detail)),
@@ -142,6 +145,8 @@ const TABLES: Record<string, (has?: Has) => Promise<string[]>> = {
   mistake_types: async (has) => (await prisma.feedbackCategory.findMany({ where: has ? { name: has } : {}, select: { id: true, name: true, points: true }, orderBy: { sortOrder: "asc" }, ...ROWS })).map((m) => line(ref(m.id), m.name, `${m.points} points`)),
   social: async (has) => (await prisma.socialAccount.findMany({ where: has ? { OR: [{ handle: has }, { client: { name: has } }] } : {}, select: { platform: true, handle: true, followers: true, client: { select: { name: true } } }, ...ROWS })).map((x) => line(x.client.name, x.platform, x.handle, x.followers !== null && `${x.followers} followers`)),
   emails: async (has) => (await prisma.trackedMail.findMany({ where: has ? { OR: [{ subject: has }, { to: has }] } : {}, select: { id: true, subject: true, to: true, sentAt: true, opens: true, clicks: true, repliedAt: true, bouncedAt: true }, orderBy: { sentAt: "desc" }, ...ROWS })).map((m) => line(ref(m.id), m.subject || "(no subject)", `to ${m.to}`, d(m.sentAt), `${m.opens} opens`, m.clicks > 0 && `${m.clicks} clicks`, m.repliedAt && "replied", m.bouncedAt && "bounced")),
+  drive: (has) => driveRows(has?.contains),
+  bin: (has) => binRows(has?.contains),
   inbox: async (has) => (await prisma.mailMessage.findMany({ where: has ? { OR: [{ subject: has }, { from: has }, { to: has }] } : {}, select: { subject: true, from: true, to: true, at: true, outgoing: true }, orderBy: { at: "desc" }, ...ROWS })).map((m) => line(m.outgoing ? "sent" : "received", d(m.at), `${m.from} to ${m.to}`, m.subject || "(no subject)")),
 };
 const RECORD_TABLES = Object.keys(TABLES);
@@ -173,10 +178,12 @@ export async function findPerson(who: string) {
 export async function findTask(q: string) {
   const s = q.trim();
   const [tasks, work] = await Promise.all([
-    prisma.task.findMany({ where: { OR: [{ id: { startsWith: s } }, { title: { contains: s, mode: "insensitive" } }] }, include: { assignedTo: true }, take: 5 }),
+    prisma.task.findMany({ where: { OR: [{ id: { startsWith: s } }, { title: { contains: s, mode: "insensitive" } }] }, include: { assignedTo: true, revisedAs: { select: { id: true } } }, take: 5 }),
     prisma.workTask.findMany({ where: { OR: [{ id: { startsWith: s } }, { title: { contains: s, mode: "insensitive" } }] }, include: { assignedTo: true }, take: 5 }),
   ]);
-  const all = [...tasks.map((t) => ({ kind: "task" as const, t })), ...work.map((t) => ({ kind: "work" as const, t }))];
+  // a revision has its original's name (lib/clientChangesCheck): the original, revised and done, gives way to it
+  const current = tasks.filter((t) => !t.revisedAs);
+  const all = [...(current.length ? current : tasks).map((t) => ({ kind: "task" as const, t })), ...work.map((t) => ({ kind: "work" as const, t }))];
   if (all.length === 1) return all[0];
   const exact = all.filter((x) => x.t.id.startsWith(s));
   return exact.length === 1 ? exact[0] : { error: all.length ? `Which task? ${all.map((x) => x.t.title).join("; ")}` : "No task matches that." };

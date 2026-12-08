@@ -54,4 +54,7 @@ test("the assistant finds one thing by name, and asks when it can't tell", () =>
   assert.equal((pickByName(stages, "again", "stage") as { id: string }).id, "4");
   assert.equal((pickByName(stages, "3", "stage") as { id: string }).id, "3");
   assert.match(pickByName(stages, "Won", "stage") as string, /^There's no stage called "Won"/);
+  // by the ref the tools show: an id's first 8 characters
+  const files = [{ id: "4c90fccb-1ccd-4229", name: "Reel 1" }, { id: "228eaa10-a89f-4c4f", name: "Reel 1" }];
+  assert.equal((pickByName(files, "4c90fccb", "file") as { id: string }).id, "4c90fccb-1ccd-4229");
 });

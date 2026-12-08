@@ -27,7 +27,7 @@ export type AskResult = {
   error?: string;
 };
 
-const MAX_STEPS = 4;
+const MAX_STEPS = 6;
 
 // The team and clients by name: cheap, and it spares a tool call whenever a
 // question names someone.
@@ -50,6 +50,7 @@ Be exact: give stages, dates and numbers precisely as the data states them, and 
 Work only with this dashboard's data: the <data> sent with a question, and your tools. Never use outside knowledge or guess; if the data doesn't have it, say so. For anything unrelated to Easeus HQ, say in one sentence that you only help with the dashboard.
 Answer briefly in plain, professional English (no em dashes): the answer first, then only the details that matter, as a short list or table. Use names and titles in answers, never refs.
 Use as few tool calls as you can. To change anything, call propose straight away, with the task's title or ref (or the person's name) as ref: nothing changes until the admin confirms in the panel, so tell them what you proposed.
+Files are yours to manage too: a project's files (their links, approving, switching two, adding one), a task's Frame.io video copied to Drive, and Creative Exports in Drive (restoring from the bin, moving, renaming, new folders). Use propose with action file (or edit task for a task's project or links), naming the files as the admin does; look first with records (files, drive or bin) only when you need to. Nothing in Drive is ever deleted or binned, so never offer to.
 Today is ${weekday} ${day} (India); this month is ${day.slice(0, 7)}.
 Team: ${r.people.map((p) => `${p.name} (${[p.jobTitle?.name, displayTeam(p)?.name].filter(Boolean).join(", ") || p.role})`).join("; ")}
 Clients: ${r.clients.map((c) => c.name + (c.status === "current" ? "" : ` (${c.status})`)).join("; ")}`;
@@ -145,7 +146,7 @@ export async function answer(me: { id: string; name: string }, history: Turn[], 
       const results: Block[] = await Promise.all(
         calls.map(async (c) => {
           if (c.name !== "propose") return { type: "tool_result" as const, tool_use_id: c.id, content: await runTool(c.name, c.input) };
-          const p = await prepare(c.input as never);
+          const p = await prepare(c.input as never, q);
           if (typeof p === "string") return { type: "tool_result" as const, tool_use_id: c.id, content: p, is_error: true };
           proposals.push(p);
           return {

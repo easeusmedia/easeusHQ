@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { COLOR_NAMES, isColor } from "@/lib/space";
 import { pickByName as pick, type Named as Row } from "@/lib/assistant";
 import { findPerson, findTask } from "./tools";
+import { normalizeUrl } from "@/lib/links";
+import { linkDeliverables } from "@/lib/deliverableLink";
 import type { Proposal } from "./proposals";
 import { createDepartment, createJobTitle, renameDepartment, renameRole } from "../team/actions";
 import { assignLead, createLead, createStage, moveLead, renameField, renameLead, renameOption, renameSpace, renameStage, updateMessage } from "../org/space/actions";
@@ -45,7 +47,7 @@ export const EDITABLE: Record<string, string> = {
   portal: "name",
   stage: `name, color (${COLOR_NAMES.join(", ")})`,
   tag: `name, color (${COLOR_NAMES.join(", ")})`,
-  task: "title",
+  task: "title; a client task also project, drive_link, frameio_link",
   lead: "title, stage, person",
   contract: "name, status (invited, draft, approved, sent, signed)",
   file: "name",
@@ -219,7 +221,33 @@ export async function prepareEdit(ref: string, c: Changes): Promise<Proposal | s
       const found = await findTask(ref);
       if ("error" in found) return found.error;
       values.table = found.kind;
-      return rename(found.t.title) ?? done(found.t.id, found.t.title);
+      const bad = rename(found.t.title);
+      if (bad) return bad;
+      // a client task's project and links (Abhishek, 8 Dec 2026: files through Nyra)
+      if (found.kind === "task") {
+        const t = await prisma.task.findUniqueOrThrow({ where: { id: found.t.id }, select: { driveLink: true, frameioLink: true, project: { select: { id: true, name: true, type: true, client: { select: { name: true } } } } } });
+        const project = sent(c, "project");
+        if (project !== null) {
+          const rows = (await prisma.project.findMany({ select: { id: true, name: true, type: true, client: { select: { name: true } } } })).map((p) => ({ id: p.id, name: p.name || p.type, where: p.client.name }));
+          const hit = pick(rows, project, "project", hint || t.project.client.name);
+          if (typeof hit === "string") return hit;
+          if (hit.id !== t.project.id) {
+            lines.push({ field: "Project", from: `${t.project.client.name} · ${t.project.name || t.project.type}`, to: `${hit.where} · ${hit.name}` });
+            values.project = hit.id;
+          }
+        }
+        for (const [key, field, from] of [["drive_link", "Drive link", t.driveLink], ["frameio_link", "Frame.io link", t.frameioLink]] as const) {
+          const raw = sent(c, key);
+          if (raw === null) continue;
+          const link = raw ? normalizeUrl(raw) : null;
+          if (raw && !link) return `That ${field} isn't a link.`;
+          if ((link ?? "") !== (from ?? "")) {
+            lines.push({ field, from: from ?? "none", to: link ?? "none" });
+            values[key] = link ?? "";
+          }
+        }
+      }
+      return done(found.t.id, found.t.title);
     }
     case "lead": {
       const leads = await prisma.lead.findMany({
@@ -325,10 +353,25 @@ export async function applyEdit(p: Proposal): Promise<string | null> {
       if (v.color) await prisma.fieldOption.update({ where: { id }, data: { color: String(v.color) } });
       return null;
     }
-    case "task":
-      if (v.table === "task") await prisma.task.update({ where: { id }, data: { title: name! } });
-      else await prisma.workTask.update({ where: { id }, data: { title: name! } });
+    case "task": {
+      if (v.table !== "task") {
+        await prisma.workTask.update({ where: { id }, data: { title: name! } });
+        return null;
+      }
+      const before = await prisma.task.findUniqueOrThrow({ where: { id }, select: { status: true, driveLink: true } });
+      await prisma.task.update({
+        where: { id },
+        data: {
+          ...(name !== null ? { title: name } : {}),
+          ...("project" in v ? { projectId: String(v.project) } : {}),
+          ...("drive_link" in v ? { driveLink: v.drive_link ? String(v.drive_link) : null } : {}),
+          ...("frameio_link" in v ? { frameioLink: v.frameio_link ? String(v.frameio_link) : null } : {}),
+        },
+      });
+      // onto its project's files, as a move or new link by hand does
+      if ("project" in v || "drive_link" in v) await linkDeliverables([id], { delivering: before.status === "delivered_and_uploaded" && "drive_link" in v, oldLink: before.driveLink });
       return null;
+    }
     case "lead": {
       if (name !== null) {
         const res = await renameLead(id, name);
