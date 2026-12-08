@@ -55,7 +55,7 @@ function loadClient(slug: string) {
         // as dragged into place, else the order they always had
         orderBy: PROJECT_ORDER,
         include: {
-          _count: { select: { assets: true, tasks: { where: { status: { in: IN_PROGRESS } } } } },
+          _count: { select: { assets: true, tasks: { where: { status: { in: IN_PROGRESS }, revisedAs: { is: null } } } } },
         },
       },
       deliverables: { orderBy: { sortOrder: "asc" } },
@@ -118,7 +118,8 @@ export default async function ClientDetailPage({
       ? prisma.clientFeedback.findMany({ where: { clientId: client.id }, orderBy: { createdAt: "desc" }, take: 50 })
       : Promise.resolve([]),
     prisma.task.findMany({
-      where: { AND: [{ status: { in: ACTIVE_STATUSES }, projectId: { in: projectIds } }, seen] },
+      // one revised for the client's changes is done, its revision in its place (lib/workflow LIVE_TASK)
+      where: { AND: [{ status: { in: ACTIVE_STATUSES }, revisedAs: { is: null }, projectId: { in: projectIds } }, seen] },
       orderBy: { createdAt: "desc" },
       include: { assignedTo: { select: PUBLIC_USER_SELECT }, tags: true, project: { include: { client: { select: PUBLIC_CLIENT_SELECT } } } },
     }),
@@ -390,7 +391,7 @@ async function EditorClientPage({
 }) {
   const [tasks, taskTags] = await Promise.all([
     prisma.task.findMany({
-      where: { status: { in: ACTIVE_STATUSES }, projectId: { in: client.projects.map((p) => p.id) }, assignedToId: me.id },
+      where: { status: { in: ACTIVE_STATUSES }, revisedAs: { is: null }, projectId: { in: client.projects.map((p) => p.id) }, assignedToId: me.id },
       orderBy: { createdAt: "desc" },
       include: { assignedTo: { select: PUBLIC_USER_SELECT }, tags: true, project: { include: { client: { select: PUBLIC_CLIENT_SELECT } } } },
     }),

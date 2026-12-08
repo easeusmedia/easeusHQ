@@ -32,7 +32,7 @@ export default async function ClientsPage() {
         // when they all wrapped months ago is worse than no number
         projects: {
           where: { status: { not: "completed" }, ...SHOWN_PROJECT },
-          include: { _count: { select: { tasks: { where: { status: { in: IN_PROGRESS }, ...(editor ? { assignedToId: me.id } : {}) } } } } },
+          include: { _count: { select: { tasks: { where: { status: { in: IN_PROGRESS }, revisedAs: { is: null }, ...(editor ? { assignedToId: me.id } : {}) } } } } },
         },
       },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],

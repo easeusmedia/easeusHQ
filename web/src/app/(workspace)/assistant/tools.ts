@@ -378,7 +378,7 @@ async function client({ who }: { who: string }) {
   if (!("id" in c)) return notFound("client", c);
   const [projects, open, delivered, invoices] = await Promise.all([
     prisma.project.findMany({ where: { clientId: c.id, status: "in_progress" }, orderBy: { createdAt: "desc" }, take: 8 }),
-    prisma.task.count({ where: { project: { clientId: c.id }, status: { in: IN_PROGRESS } } }),
+    prisma.task.count({ where: { project: { clientId: c.id }, status: { in: IN_PROGRESS }, revisedAs: { is: null } } }),
     prisma.task.count({ where: { project: { clientId: c.id }, status: "delivered_and_uploaded", updatedAt: { gte: new Date(Date.now() - 30 * 86_400_000) } } }),
     prisma.invoice.findMany({ where: { clientId: c.id }, orderBy: { createdAt: "desc" }, take: 6 }),
   ]);

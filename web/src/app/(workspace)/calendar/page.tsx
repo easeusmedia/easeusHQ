@@ -191,6 +191,7 @@ async function TimelinePage({ sessionUserId, week }: { sessionUserId: string; we
         AND: [
           {
             project: { client: { status: "current" } },
+            revisedAs: { is: null },
             OR: [{ status: { in: ACTIVE_STATUSES } }, { updatedAt: { gte: new Date(`${weekStart}T00:00:00+05:30`) } }],
             ...ON_STAFF,
           },
