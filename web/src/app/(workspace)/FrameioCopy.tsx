@@ -219,6 +219,7 @@ export function FrameioOffer({ offer, onCopy, disabled = false }: { offer: Retur
                 <p className="mt-0.5 text-[12px] leading-snug text-muted">
                   {f.ready ? f.destination : "Frame.io is still processing this one."}
                 </p>
+                {f.elsewhere && <p className="mt-0.5 text-[12px] leading-snug text-red-300">This video is already in Drive as {f.elsewhere}.</p>}
               </div>
             );
             return several ? (

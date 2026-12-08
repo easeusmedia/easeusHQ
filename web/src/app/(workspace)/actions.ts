@@ -1003,6 +1003,8 @@ export type DeliverableFile = {
   picked: boolean;
   // the delivery's link is a horizontal one's, when there is one
   vertical: boolean;
+  // the same video, already in the folder as another piece (a wrong review link)
+  elsewhere?: string;
 };
 
 // What's being delivered: a task, or a project's file (Abhishek, 1 Dec 2026),
@@ -1069,7 +1071,7 @@ export async function frameioFilesFor(
     const where = await deliveryFolder(task, true).catch(() => null);
     const destination = (f: FrameioFile) => (where ? `${where.path} / ${where.already(f)?.name ?? where.nameFor(f)}` : `Creative Exports / ${task.project.client.name} / ${task.project.name || task.project.type}`);
     const together = sameVideo(files);
-    return { files: files.map((f) => ({ id: f.id, name: f.name, size: f.size, ready: f.ready, destination: destination(f), picked: together, vertical: isVertical(f) })) };
+    return { files: files.map((f) => ({ id: f.id, name: f.name, size: f.size, ready: f.ready, destination: destination(f), picked: together, vertical: isVertical(f), elsewhere: where?.elsewhere(f)?.name })) };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Couldn't reach Frame.io." };
   }
@@ -1097,10 +1099,16 @@ async function deliveryFolder(task: NonNullable<Awaited<ReturnType<typeof workOf
       { type, title: task.title, originalTitle: task.originalTitle, client: project.client.name, project: project.name || project.type, fileName: file.name, vertical: isVertical(file) },
       files.map((f) => f.name),
     ) ?? file.name;
-  // the same file (its size agrees to the byte) when it's already there:
-  // trying again after one of several copies failed never makes a second
-  const already = (file: FrameioFile) => (file.size ? files.find((f) => f.size === file.size) : undefined);
-  return { ...folder, nameFor, already };
+  // the same file (its size agrees to the byte) when it's already there
+  // under this piece's own name: trying again after one of several copies
+  // failed never makes a second. Another piece's file is never taken for it
+  // (Abhishek, 8 Dec 2026: Reel 3's Frame.io link held Reel 4's video, and
+  // Reel 3 was quietly given Reel 4's file); the prompt says so instead.
+  const base = (name: string) => name.replace(/(\s+v\d+)?\.[A-Za-z0-9]{2,5}$/, "").toLowerCase();
+  const sameSize = (file: FrameioFile) => (file.size ? files.filter((f) => f.size === file.size) : []);
+  const already = (file: FrameioFile) => sameSize(file).find((f) => base(f.name) === base(nameFor(file)));
+  const elsewhere = (file: FrameioFile) => (already(file) ? undefined : sameSize(file)[0]);
+  return { ...folder, nameFor, already, elsewhere };
 }
 
 // Copies it, and hands back the Drive link so the delivery can carry it.
