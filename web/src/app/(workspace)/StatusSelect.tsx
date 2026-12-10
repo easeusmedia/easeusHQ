@@ -113,7 +113,7 @@ export function StatusSelect({
   function pick(to: TaskStatus) {
     setOpen(false);
     setError(null);
-    const extra = extraFieldFor(to, workflow);
+    const extra = extraFieldFor(to, workflow, !!links.frameioLink);
     const gradeIt = needsGradeOn?.(to) ?? false;
     if (extra || gradeIt) {
       setPendingTo(to);
@@ -142,7 +142,7 @@ export function StatusSelect({
   // 2026). Refused, the prompt comes back saying why, with what was typed.
   async function confirmDialog() {
     if (!pendingTo || working) return;
-    const extra = extraFieldFor(pendingTo, workflow);
+    const extra = extraFieldFor(pendingTo, workflow, !!links.frameioLink);
     const fields: Record<string, string> = {};
     if (extra) {
       const value = pickLink(inputValue);
@@ -187,7 +187,7 @@ export function StatusSelect({
     setOpen(true);
   }
 
-  const extraField = pendingTo ? extraFieldFor(pendingTo, workflow) : undefined;
+  const extraField = pendingTo ? extraFieldFor(pendingTo, workflow, !!links.frameioLink) : undefined;
   const { hasOffer, busy: copying, progress } = offer;
 
   // The "one more thing before this move" prompt (a Frame.io link on submit,

@@ -255,7 +255,7 @@ export function Board({
       commitReorder(taskId, sortOrder);
       return;
     }
-    const extra = extraFieldFor(to, draggedTask?.workflow);
+    const extra = extraFieldFor(to, draggedTask?.workflow, !!draggedTask?.frameioLink);
     const grading = !!draggedTask && needsGrade(draggedTask, to, actingRole);
     if (extra || grading) {
       setPending({ taskId, to, sortOrder, grading });
@@ -267,9 +267,11 @@ export function Board({
     commitMove(to, taskId, sortOrder);
   }
 
+  const pendingTask = pending ? optimisticTasks.find((t) => t.id === pending.taskId) : undefined;
+
   function confirmDialog() {
     if (!pending) return;
-    const extra = extraFieldFor(pending.to, optimisticTasks.find((t) => t.id === pending.taskId)?.workflow);
+    const extra = extraFieldFor(pending.to, pendingTask?.workflow, !!pendingTask?.frameioLink);
     const fields: Record<string, string> = {};
     // checked before the prompt closes, so a bad link can be fixed right
     // here instead of failing afterwards and needing the drag done again
@@ -287,7 +289,7 @@ export function Board({
     setPending(null);
   }
 
-  const extraField = pending ? extraFieldFor(pending.to, optimisticTasks.find((t) => t.id === pending.taskId)?.workflow) : undefined;
+  const extraField = pending ? extraFieldFor(pending.to, pendingTask?.workflow, !!pendingTask?.frameioLink) : undefined;
 
   // a list's heading: a dot, the stage, a count — quieter than the board's pill
   function listTitle(col: Column) {

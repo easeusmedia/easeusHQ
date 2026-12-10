@@ -44,10 +44,14 @@ export const EXTRA_FIELD: Partial<Record<TaskStatus, { field: "frameioLink" | "d
 // The same, by workflow: a design is handed in with its one link, the final
 // or Drive one (Abhishek, 1 Dec 2026), and nothing more is asked when it's
 // done; a to-do just gets ticked off.
-export function extraFieldFor(to: TaskStatus, workflow?: string | null) {
+// A video moved to Final export ready without a Frame.io link (straight from
+// Editing) is asked for one, so its delivery can copy the file from Frame.io
+// (Abhishek, 10 Dec 2026).
+export function extraFieldFor(to: TaskStatus, workflow?: string | null, hasFrameioLink = true) {
   const w = workflowOf(workflow);
   if (w === "todo") return undefined;
   if (w === "design") return to === "sent_for_approval" ? { field: "driveLink" as const, label: "Final or Drive link", placeholder: "https://drive.google.com/…" } : undefined;
+  if (to === "final_export_ready" && !hasFrameioLink) return EXTRA_FIELD.sent_for_approval;
   return EXTRA_FIELD[to];
 }
 

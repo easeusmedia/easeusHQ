@@ -269,6 +269,11 @@ async function changeStatus(taskId: string, to: TaskStatus, extras: StatusChange
     if (toReview && !frameioLink && !task.frameioLink && (video || (!driveLink && !task.driveLink))) {
       return { error: `Add the ${video ? "Frame.io" : "final or Drive"} link before sending this for approval.` };
     }
+    // and a video ready for delivery (Abhishek, 10 Dec 2026): moved there
+    // straight from Editing, it had none, and its delivery found nothing on Frame.io
+    if (video && to === "final_export_ready" && !frameioLink && !task.frameioLink) {
+      return { error: "Add the Frame.io link before moving this to Final export ready." };
+    }
     // the client's changes (Abhishek, 4 Dec 2026): what went to them stays
     // done, and a new task revises it, with its file and Frame.io link
     if (task.status === "sent_for_client_approval" && to === "revision_requested") {
