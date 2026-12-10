@@ -1,6 +1,6 @@
 import { createSign } from "crypto";
 import { prisma } from "./prisma";
-import { isTypeFolder, matchFolder, normalizeFolderName, projectFolderScore, typeFolder } from "./driveNames";
+import { deliveryRenames, isTypeFolder, matchFolder, normalizeFolderName, projectFolderScore, typeFolder } from "./driveNames";
 
 // Uploading to the company's Google Drive.
 //
@@ -240,14 +240,14 @@ export async function subfolders(parentId: string): Promise<{ id: string; name: 
 // rather than creating a second one beside it.
 // What's directly in a folder: files and folders, with when each went into Drive
 // (a file's size in bytes; a video's length too, in seconds, where Drive knows it)
-export async function children(folderId: string): Promise<{ id: string; name: string; folder: boolean; createdTime: string; size?: number; seconds?: number }[]> {
+export async function children(folderId: string): Promise<{ id: string; name: string; folder: boolean; createdTime: string; size?: number; seconds?: number; width?: number; height?: number }[]> {
   const query = `'${folderId}' in parents and trashed=false`;
-  const out: { id: string; name: string; folder: boolean; createdTime: string; size?: number; seconds?: number }[] = [];
+  const out: Awaited<ReturnType<typeof children>> = [];
   let page = "";
   do {
-    const found = await driveFetch(`drive/v3/files?q=${encodeURIComponent(query)}&fields=nextPageToken,files(id,name,mimeType,createdTime,size,videoMediaMetadata(durationMillis))&pageSize=1000${page ? `&pageToken=${page}` : ""}&${SHARED}`, { method: "GET" });
-    for (const f of (found.files ?? []) as { id: string; name: string; mimeType: string; createdTime: string; size?: string; videoMediaMetadata?: { durationMillis?: string } }[])
-      out.push({ id: f.id, name: f.name, folder: f.mimeType === "application/vnd.google-apps.folder", createdTime: f.createdTime, ...(f.size ? { size: Number(f.size) } : {}), ...(f.videoMediaMetadata?.durationMillis ? { seconds: Number(f.videoMediaMetadata.durationMillis) / 1000 } : {}) });
+    const found = await driveFetch(`drive/v3/files?q=${encodeURIComponent(query)}&fields=nextPageToken,files(id,name,mimeType,createdTime,size,videoMediaMetadata(durationMillis,width,height))&pageSize=1000${page ? `&pageToken=${page}` : ""}&${SHARED}`, { method: "GET" });
+    for (const f of (found.files ?? []) as { id: string; name: string; mimeType: string; createdTime: string; size?: string; videoMediaMetadata?: { durationMillis?: string; width?: number; height?: number } }[])
+      out.push({ id: f.id, name: f.name, folder: f.mimeType === "application/vnd.google-apps.folder", createdTime: f.createdTime, ...(f.size ? { size: Number(f.size) } : {}), ...(f.videoMediaMetadata?.durationMillis ? { seconds: Number(f.videoMediaMetadata.durationMillis) / 1000 } : {}), ...(f.videoMediaMetadata?.width ? { width: f.videoMediaMetadata.width, height: f.videoMediaMetadata.height } : {}) });
     page = found.nextPageToken ?? "";
   } while (page);
   return out;
@@ -326,6 +326,26 @@ export async function exportsItemAt(path: string): Promise<DriveItem | null> {
     if (!hit.folder && part !== parts[parts.length - 1]) return null;
   }
   return { ...at, trashed: false };
+}
+
+// A delivery's file, put in Drive by hand, renamed as the app names a file
+// it copies (lib/driveNames deliveryRenames; Abhishek, 10 Dec 2026). Only in
+// Creative Exports. A thumbnail's whole Thumbnails folder, since every test
+// one there is numbered; a link to any other folder is left alone. Never
+// moves or bins anything.
+export async function nameDelivered(link: string, piece: Parameters<typeof deliveryRenames>[0]): Promise<{ from: string; name: string }[]> {
+  const id = /(drive|docs)\.google\.com/.test(link) ? link.match(/[-\w]{25,}/)?.[0] : undefined;
+  const item = id ? await exportsItem(id) : null;
+  if (!item || item.trashed) return [];
+  const folderName = item.folder ? item.name : (item.path.split(" / ").at(-2) ?? "");
+  const kindFolder = typeFolder(piece.type, [{ name: folderName }]);
+  const wholeFolder = /thumbnail/i.test(piece.type) && !!kindFolder && "found" in kindFolder;
+  if ((item.folder && !wholeFolder) || (!item.folder && !item.parents[0])) return [];
+  const here = (await children(item.folder ? item.id : item.parents[0])).filter((f) => !f.folder);
+  const own = wholeFolder ? here : here.filter((f) => f.id === item.id);
+  const renames = deliveryRenames(piece, own, wholeFolder ? [] : here.filter((f) => f.id !== item.id).map((f) => f.name));
+  for (const r of renames) await updateFolder(r.id, { name: r.name });
+  return renames;
 }
 
 // Out of the bin, where it was

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliveryFileName, isTypeFolder, isVertical, matchFolder, normalizeFolderName, projectFolderScore, sameVideo, typeFolder } from "./driveNames.ts";
+import { deliveryFileName, deliveryRenames, isTypeFolder, isVertical, matchFolder, normalizeFolderName, projectFolderScore, sameVideo, typeFolder } from "./driveNames.ts";
 
 // the real contents of Creative Exports, which is what this has to survive
 const EXISTING = [
@@ -197,4 +197,28 @@ test("a vertical trailer or full length says so, so it's never the other one's v
   assert.equal(saved("Trailer", "Jane Doe Trailer", "Trailer.mp4", true, ["Trailer.mp4", "Trailer Vertical.mp4"]), "Trailer Vertical v2.mp4");
   assert.equal(saved("YouTube Long-Form", "Jane Doe Full Length", "Episode.mov", true), "Full Length Vertical.mov");
   assert.equal(saved("Reel", "Jane Doe Reel 2", "Reel 2.mp4", true), "Reel 2.mp4"); // a reel always is
+});
+
+test("a file put in Drive by hand under any name is renamed as the app would have named it", () => {
+  const piece = (type: string, title = "Jane Doe Thumbnail", originalTitle: string | null = null) => ({ type, title, originalTitle, client: "Sample Client", project: "Jane Doe" });
+  const at = (name: string, minute: number, id = name) => ({ id, name, createdTime: `2026-12-10T10:${String(minute).padStart(2, "0")}:00Z` });
+  const renamed = (r: { from: string; name: string }[]) => r.map((x) => `${x.from} > ${x.name}`);
+  // a folder of test thumbnails, numbered as they went in
+  assert.deepEqual(renamed(deliveryRenames(piece("Thumbnails"), [at("Layer 13.jpg.jpeg", 3), at("Layer 11.jpg.jpeg", 1), at("Layer 12.jpg.jpeg", 2)])), ["Layer 11.jpg.jpeg > Thumbnail 1.jpeg", "Layer 12.jpg.jpeg > Thumbnail 2.jpeg", "Layer 13.jpg.jpeg > Thumbnail 3.jpeg"]);
+  assert.deepEqual(renamed(deliveryRenames(piece("Thumbnails"), [at("Jane Doe V2.png", 0), at("Jane Doe V1.png", 0), at("3.jpg", 0)])), ["3.jpg > Thumbnail 1.jpg", "Jane Doe V1.png > Thumbnail 2.png", "Jane Doe V2.png > Thumbnail 3.png"]);
+  // uploaded together, by their own names' order; a later upload after them
+  const ms = (name: string, t: string) => ({ id: name, name, createdTime: t });
+  assert.deepEqual(renamed(deliveryRenames(piece("Thumbnails"), [ms("V3.png", "2026-12-08T09:37:01.900Z"), ms("V1.png", "2026-12-08T09:37:02.100Z"), ms("V2.png", "2026-12-08T09:37:01.200Z"), ms("A.png", "2026-12-09T09:00:00Z")])), ["V1.png > Thumbnail 1.png", "V2.png > Thumbnail 2.png", "V3.png > Thumbnail 3.png", "A.png > Thumbnail 4.png"]);
+  // the ones already numbered keep theirs, and the rest come after; a source file stays
+  assert.deepEqual(renamed(deliveryRenames(piece("Thumbnails"), [at("Thumbnail 1.png", 0), at("Thumbnail 2 v2.png", 1), at("Layer 7.png", 2), at("Jane Doe.psd", 3)])), ["Layer 7.png > Thumbnail 3.png"]);
+  // one piece's file, beside the folder's others
+  assert.deepEqual(renamed(deliveryRenames(piece("Reel", "Jane Doe Reel 4", "Reel 4 [Morning Routine]"), [at("Sequence 01.mp4", 0)], ["Reel 3 - Glow.mp4"])), ["Sequence 01.mp4 > Reel 4 - Morning Routine.mp4"]);
+  assert.deepEqual(renamed(deliveryRenames(piece("Reel Trailer", "Jane Doe Trailer"), [at("Jane Doe Trailer FINAL.mp4", 0)], ["Trailer.mp4"])), ["Jane Doe Trailer FINAL.mp4 > Trailer v2.mp4"]);
+  assert.deepEqual(renamed(deliveryRenames(piece("Reel Trailer", "Jane Doe Trailer"), [{ ...at("Trailer Reel.mp4", 0), width: 1080, height: 1920 }])), ["Trailer Reel.mp4 > Trailer Vertical.mp4"]);
+  // a name already in shape stays, whatever number or topic a person gave it
+  assert.deepEqual(deliveryRenames(piece("Reel", "Jane Doe Reel 4"), [at("Reel 6 - Libido v2.mp4", 0)]), []);
+  assert.deepEqual(deliveryRenames(piece("Reel Trailer", "Jane Doe Trailer"), [at("Trailer.mp4", 0)]), []);
+  assert.deepEqual(deliveryRenames(piece("YouTube Long-Form", "Jane Doe Long-form"), [at("Full Length Vertical.mp4", 0)]), []);
+  // a kind the app doesn't name keeps its own
+  assert.deepEqual(deliveryRenames(piece("Graphic", "Jane Doe Poster"), [at("poster final.png", 0)]), []);
 });

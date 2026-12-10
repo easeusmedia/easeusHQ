@@ -44,6 +44,8 @@ const AROUND = /\b(post(s|ing|ed)?|schedul\w*|captions?|copy|covers?|upload(s|in
 // no placeholder and keeps its own name, whatever kind of work it's tagged
 const FIX = /\b(fix(es|ed|ing)?|rectif\w*|correct(ions?|ed|ing)?|amend(s|ed|ing|ments?)?|updat(e|es|ed|ing)|revis(e|ed|ing|ions?)|redo|re-do|rework)\b/i;
 
+export const isFix = (title: string) => FIX.test(title);
+
 export function typesOf(tags: string[], title: string): string[] {
   return FIX.test(title) ? [] : kindsOf(tags, title);
 }

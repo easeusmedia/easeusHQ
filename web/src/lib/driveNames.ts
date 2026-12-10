@@ -205,3 +205,51 @@ export function deliveryFileName(
   for (let v = 2; have.has(name.toLowerCase()); v++) name = `${base} v${v}${ext}`;
   return name;
 }
+
+// ---- a delivered file put in Drive by hand (Abhishek, 10 Dec 2026) ----
+//
+// A link pasted for a delivery leads to a file named however it was exported:
+// "Layer 13.jpg.jpeg", "Matt Porter V1.png", "1.jpg". It's renamed to what
+// the app calls a file it copies itself. A name already in that shape
+// ("Thumbnail 2.png", "Reel 6 - Libido v2.mp4", "Trailer.mp4") is kept, so
+// a number or topic a person gave it stays. Thumbnails go in their numbers
+// as they went into Drive, after the ones already numbered; a thumbnail
+// folder's other files (a .psd) keep their names.
+type InDrive = { id: string; name: string; createdTime?: string; width?: number | null; height?: number | null };
+const IMAGE = /\.(png|jpe?g|webp|heic|gif|tiff?)$/i;
+const versionless = (name: string) => name.trim().replace(/(\s+v\d+)?\.[A-Za-z0-9]{2,5}$/i, "").toLowerCase();
+function inShape(label: string, name: string): boolean {
+  const n = ["Reel", "Bonus Reel", "Thumbnail"].includes(label) ? "\\s+\\d+" : "(\\s+\\d+)?";
+  return new RegExp(`^${label}${n}(\\s+vertical)?(\\s+-\\s+\\S.*)?$`, "i").test(versionless(name));
+}
+
+// files: the piece's own (a thumbnail's: every file in its Thumbnails
+// folder); taken: the other names in that folder
+export function deliveryRenames(
+  piece: { type: string; title: string; originalTitle: string | null; client: string; project: string },
+  files: InDrive[],
+  taken: string[] = [],
+): { id: string; from: string; name: string }[] {
+  const label = KIND_LABEL.find(([re]) => re.test(piece.type))?.[1];
+  if (!label) return [];
+  const names = [...taken, ...files.map((f) => f.name)];
+  const out: { id: string; from: string; name: string }[] = [];
+  // in the order they went in; ones uploaded together (within 10 minutes of
+  // each other) in their own names' order, V1 before V2, Layer 11 before 12
+  const byTime = [...files].sort((a, b) => (a.createdTime ?? "").localeCompare(b.createdTime ?? ""));
+  const batches: InDrive[][] = [];
+  for (const f of byTime) {
+    const last = batches.at(-1)?.at(-1);
+    if (last && Date.parse(f.createdTime ?? "") - Date.parse(last.createdTime ?? "") <= 600_000) batches.at(-1)!.push(f);
+    else batches.push([f]);
+  }
+  const inOrder = batches.flatMap((b) => b.sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true })));
+  for (const f of inOrder) {
+    if (inShape(label, f.name) || (label === "Thumbnail" && !IMAGE.test(f.name))) continue;
+    const name = deliveryFileName({ ...piece, fileName: f.name, vertical: isVertical({ width: f.width ?? null, height: f.height ?? null }) }, names.filter((n) => n !== f.name));
+    if (!name) continue;
+    names.push(name);
+    out.push({ id: f.id, from: f.name, name });
+  }
+  return out;
+}

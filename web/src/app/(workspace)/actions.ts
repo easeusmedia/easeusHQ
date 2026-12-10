@@ -21,10 +21,10 @@ import { handedOffStamp } from "@/lib/due";
 import { finalLink, taskFinalLink } from "@/lib/delivered";
 import { isLetter, needsGrade } from "@/lib/videoScore";
 import { refreshVideoScores } from "@/lib/videoScores";
-import { children, exportFolder, resumableUploadUrl, uploadFromUrl } from "@/lib/drive";
+import { children, exportFolder, nameDelivered, resumableUploadUrl, uploadFromUrl } from "@/lib/drive";
 import { deliveryFileName, isVertical, sameVideo } from "@/lib/driveNames";
 import { driveBatchOf } from "@/lib/invoiceBatches";
-import { kindsOf } from "@/lib/deliverableMatch";
+import { isFix, kindsOf } from "@/lib/deliverableMatch";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { normalizeUrl } from "@/lib/links";
@@ -1222,6 +1222,14 @@ export async function approveFile(fileId: string, { driveLink = "", grade }: { d
     },
     { label: `Approved "${file.name}"` },
   );
+  // a file put in Drive by hand, named as the app names its copies; a task
+  // moved to Delivered just now had that done on the way (lib/deliverableLink)
+  if (res.success && (!task || task.status === "delivered_and_uploaded")) {
+    const work = await workOf({ file: fileId });
+    if (work?.type && !isFix(work.originalTitle ?? work.title)) {
+      await nameDelivered(final, { type: work.type, title: work.title, originalTitle: work.originalTitle, client: work.project.client.name, project: work.project.name || work.project.type }).catch((err) => console.error("approve: file not renamed", err));
+    }
+  }
   if (res.success) {
     revalidatePath("/board");
     revalidatePath("/clients/[slug]", "page");

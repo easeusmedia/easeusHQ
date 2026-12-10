@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { extraName, pickSlot, typesOf } from "./deliverableMatch";
+import { nameDelivered } from "./drive";
 
 // Tasks and their project's placeholders, kept together (Abhishek, 21 Oct
 // 2026): a task takes the placeholder of its kind (and number) in its
@@ -31,7 +32,7 @@ async function linkOne(id: string, delivering: boolean, oldLink: string | null, 
       internal: true,
       projectId: true,
       tags: { select: { name: true } },
-      project: { select: { name: true } },
+      project: { select: { name: true, client: { select: { name: true } } } },
       deliverable: { select: { id: true, link: true } },
       revisionOfId: true,
     },
@@ -49,6 +50,11 @@ async function linkOne(id: string, delivering: boolean, oldLink: string | null, 
   const slots = rows.map((r) => ({ ...r, due: r.dueDate?.toISOString().slice(0, 10) ?? null }));
   const slot = revision ? (slots.find((s) => s.id === task.deliverable?.id) ?? null) : types.length ? pickSlot({ id, title: task.title, types, driveLink: task.driveLink }, slots) : null;
   const delivered = task.status === "delivered_and_uploaded" && !!task.driveLink;
+  // delivered with a file put in Drive by hand: named as the app names its
+  // own copies (lib/drive nameDelivered); a failure never stops the delivery
+  if (delivering && delivered && retry && types.length) {
+    await nameDelivered(task.driveLink!, { type: types[0], title: task.title, originalTitle: task.originalTitle, client: task.project.client?.name ?? "", project: task.project.name ?? "" }).catch((err) => console.error("delivery: file not renamed", err));
+  }
 
   // one it no longer fits (moved project, other kind, now internal): let it
   // go, with the link it brought if that's all it has
