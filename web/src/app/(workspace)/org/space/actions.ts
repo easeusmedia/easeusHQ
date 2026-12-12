@@ -52,6 +52,10 @@ import {
   unapprovedText,
   type Approval,
   type Opener,
+  replyVars,
+  isReplied,
+  type Platform,
+  type ReplyInput,
 } from "@/lib/space";
 import { DEAD_STAGE, makeSheet, movedValues, offerFor, offerNames, offersOf, sameName, SHEET_STAGE, TAGS, withoutOffers } from "@/lib/leadSheet";
 import { leadLine, leadTerms } from "@/lib/leadSearch";
@@ -988,7 +992,10 @@ export async function assignLead(id: string, userId: string | null): Promise<Don
 // message is approved and its fill-ins filled (lib/space needsApprovals,
 // approvalsMissing), reason or not; into a Replied row step, only that
 // step's own messages (28 Nov 2026).
-export async function moveLead(id: string, toStageId: string, sortOrder: number, reason?: string): Promise<Done & { needsReason?: boolean }> {
+// reply: who wrote back and where, asked as a lead moves into a Replied
+// stage (Ashmit, 12 Dec 2026), kept on the lead (lib/space replyVars) and
+// in the move's record, so whoever looks next sees it on the card
+export async function moveLead(id: string, toStageId: string, sortOrder: number, reason?: string, reply?: ReplyInput): Promise<Done & { needsReason?: boolean }> {
   const lead = await leadWithBoard(id);
   if (!lead) return { error: NO_LEAD };
   const who = await whoForLead(lead);
@@ -999,9 +1006,17 @@ export async function moveLead(id: string, toStageId: string, sortOrder: number,
       await prisma.lead.update({ where: { id }, data: { sortOrder } });
       return {};
     }
-    const stages = await prisma.boardStage.findMany({ where: { boardId: lead.boardId }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } });
+    const stages = await prisma.boardStage.findMany({ where: { boardId: lead.boardId }, select: { id: true, name: true, role: true }, orderBy: { sortOrder: "asc" } });
     const to = stages.find((s) => s.id === toStageId);
     if (!to) return { error: "That stage no longer exists. Refresh and try again." };
+    // who replied and where, into the lead's fill-ins as it moves
+    let replied: Record<string, string> | null = null;
+    if (reply && isReplied(to)) {
+      const current = await prisma.lead.findUnique({ where: { id }, select: { vars: true } });
+      replied = replyVars((current?.vars ?? {}) as Record<string, unknown>, reply);
+      if (!replied) return { error: "Say who replied, and where." };
+    }
+    const repliedLine = reply && replied ? `${reply.who.trim()} replied on ${PLATFORM_NAME[reply.on as Platform] ?? reply.on}` : null;
     if (needsApprovals(stages, toStageId, lead.stageId)) {
       const [full, messages, fields] = await Promise.all([
         prisma.lead.findUnique({ where: { id }, select: { picks: true, approvals: true, vars: true, drafts: true, openers: true, createdAt: true } }),
@@ -1032,14 +1047,22 @@ export async function moveLead(id: string, toStageId: string, sortOrder: number,
       if (missing.length) return { error: unapprovedText(missing) };
     }
     const needs = moveNeedsReason(stages, lead.stageId, toStageId);
-    const why = (reason ?? "").trim().slice(0, 2000);
+    // a reply is its own reason for skipping ahead
+    const why = ((reason ?? "").trim() || repliedLine || "").slice(0, 2000);
     if (needs && !why) return { needsReason: true, error: "Say why it's skipping ahead or going back." };
     await withUndo(
       [{ table: "Lead", id }],
       () =>
         prisma.$transaction(async (tx) => {
           await tx.lead.update({ where: { id }, data: { stageId: toStageId, sortOrder, stageSince: new Date() } });
-          await record(tx, id, who, { kind: "moved", summary: `Moved from ${lead.stage.name} to ${to.name}`, fromStage: lead.stage.name, toStage: to.name, reason: needs ? why : null });
+          if (replied) await tx.$executeRaw`UPDATE "Lead" SET "vars" = coalesce("vars", '{}'::jsonb) || ${JSON.stringify(replied)}::jsonb WHERE id = ${id}`;
+          await record(tx, id, who, {
+            kind: "moved",
+            summary: `Moved from ${lead.stage.name} to ${to.name}${repliedLine ? `: ${repliedLine}` : ""}`,
+            fromStage: lead.stage.name,
+            toStage: to.name,
+            reason: needs ? why : null,
+          });
         }),
       { label: `Moved "${lead.title}" to ${to.name}` },
     );
@@ -1393,7 +1416,7 @@ export async function setLeadAfter(id: string, key: string, value: string): Prom
   if ("error" in who) return who;
   const v = String(value ?? "").trim();
   const ok =
-    REPLY_KEY.test(key) ? (key.startsWith(AFTER.replyOn) ? ["", "email", "instagram", "linkedin"].includes(v) : v.length <= (key.startsWith("reply:from") ? 200 : 20000)) : key === AFTER.until ? v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v) : false;
+    REPLY_KEY.test(key) ? (key.startsWith(AFTER.replyOn) ? ["", "email", "instagram", "linkedin"].includes(v) : v.length <= (key.startsWith("reply:from") || key.startsWith("reply:who") ? 200 : 20000)) : key === AFTER.until ? v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v) : false;
   if (!ok) return { error: "That couldn't be saved." };
   // a day that's gone would be reminded of straight away (30 Nov 2026)
   if (key === AFTER.until && v && v <= istDay(new Date())) return { error: "Pick a day from tomorrow on." };

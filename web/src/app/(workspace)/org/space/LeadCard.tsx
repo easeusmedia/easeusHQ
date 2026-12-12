@@ -1,7 +1,7 @@
 "use client";
 
-import { Mail, MapPin, Mic } from "lucide-react";
-import { handleOf, isFilled, podcastName, leadContacts, linkName, MARKED, NO_CONTACT, pagePlatform, pinnedPages, PLATFORM_NAME, sameUrl, type BoardData, type Contact, type LeadData, type LinkValue, type Marked, type MarkChange } from "@/lib/space";
+import { Mail, MapPin, Mic, Reply } from "lucide-react";
+import { handleOf, isFilled, latestReply, podcastName, leadContacts, linkName, MARKED, NO_CONTACT, pagePlatform, pinnedPages, PLATFORM_NAME, sameUrl, type BoardData, type Contact, type LeadData, type LinkValue, type Marked, type MarkChange } from "@/lib/space";
 import { channelHref, hrefOf, ValueView } from "./values";
 import { ChipIcon, WORKING } from "./LeadFacts";
 import { Avatar } from "../../TaskCard";
@@ -67,6 +67,9 @@ export function LeadCard({
 
   // the show's name, when the lead goes by its channel's (lib/space podcastName)
   const podcast = podcastName(lead);
+  // who wrote back and where, as asked on the move to Replied (Ashmit, 12 Dec 2026)
+  const reply = latestReply(lead.vars ?? {});
+  const replyOn = reply?.on && reply.on in PLATFORM_NAME ? PLATFORM_NAME[reply.on as keyof typeof PLATFORM_NAME] : null;
 
   return (
     <div
@@ -119,6 +122,17 @@ export function LeadCard({
         <p className="flex min-w-0 items-center gap-1 text-[12.5px] text-muted" title="Podcast">
           <Mic size={12} className="shrink-0" />
           <span className="truncate">{podcast}</span>
+        </p>
+      )}
+      {reply && (
+        <p className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-emerald-300" title={`${reply.who || "They"} replied${replyOn ? ` on ${replyOn}` : ""}${reply.from ? ` (${reply.from})` : ""}`}>
+          <Reply size={12} className="shrink-0" />
+          <span className="min-w-0 truncate font-medium">{reply.who || "Replied"}</span>
+          {replyOn && (
+            <span className="flex shrink-0 items-center gap-1 text-muted">
+              · {reply.on === "email" ? <Mail size={11} /> : ICON[reply.on as Marked]} {replyOn}
+            </span>
+          )}
         </p>
       )}
       {lead.assignedTo && lead.assignedTo.id !== lead.createdBy.id && (

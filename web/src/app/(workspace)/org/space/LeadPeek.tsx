@@ -7,6 +7,7 @@ import { assignLead, deleteLead, getLeadDetails, moveLead, moveLeadTo, renameFie
 import type { OutreachBoard } from "@/lib/leadSheet";
 import { StagePill } from "./pills";
 import { ReasonDialog } from "./ReasonDialog";
+import { ReplyDialog } from "./ReplyDialog";
 import { Warning } from "./Warning";
 import { LeadHistory } from "./LeadHistory";
 import { Messages } from "./Messages";
@@ -19,7 +20,7 @@ import { formatDateTime } from "../../TaskCard";
 import { Dropdown } from "../../Dropdown";
 import { chip } from "../../chip";
 import { closeOnBackdrop } from "../../dialog";
-import { approvalsMissing, dayOf, needsApprovals, podcastName, togglePagePin, unapprovedLines, leadPeople, leadVars, moveNeedsReason, outreachStart, toneOf, unapprovedText, type BoardData, type Contact, type FieldData, type LeadData, type LeadEventData, type MarkChange, type Person, type Prepared, type SentData, type StageData, type Unapproved } from "@/lib/space";
+import { approvalsMissing, asksWhoReplied, dayOf, needsApprovals, podcastName, togglePagePin, unapprovedLines, leadPeople, leadVars, moveNeedsReason, outreachStart, toneOf, unapprovedText, type BoardData, type Contact, type FieldData, type LeadData, type LeadEventData, type MarkChange, type Person, type Prepared, type SentData, type StageData, type Unapproved } from "@/lib/space";
 
 // a lead moved into a stage goes to the end of it
 const lastInStage = () => Date.now();
@@ -260,8 +261,11 @@ function LeadPage({
     const hint = skipped < 0 ? "This moves it back. Say why, and it stays on the lead's record." : `This skips ${skipped} ${skipped === 1 ? "stage" : "stages"}. Say why, and it stays on the lead's record.`;
     setMove({ to, hint, asking: true });
   }
+  // into Replied: who replied and where, before it moves (ReplyDialog)
+  const [replying, setReplying] = useState<string | null>(null);
   async function pickStage(to: string) {
     if (to === stageId) return;
+    if (asksWhoReplied(board.stages, stageId, to)) return setReplying(to);
     if (moveNeedsReason(board.stages, stageId, to)) return ask(to);
     const from = stageId;
     setStageId(to);
@@ -679,6 +683,22 @@ function LeadPage({
           if (res.error) return res.error;
           setStageId(move.to);
           setMove((m) => ({ ...m, asking: false }));
+          saved();
+        }}
+      />
+      <ReplyDialog
+        open={!!replying}
+        lead={lead}
+        fields={board.fields}
+        to={board.stages.find((s) => s.id === replying)?.name ?? "Replied"}
+        onCancel={() => setReplying(null)}
+        onConfirm={async (reply) => {
+          if (!replying) return;
+          const to = replying;
+          const res = await moveLead(id, to, lastInStage(), undefined, reply).catch(() => ({ error: "That move couldn't be saved. Check your connection and try again." }));
+          if (res.error) return res.error;
+          setStageId(to);
+          setReplying(null);
           saved();
         }}
       />

@@ -732,6 +732,16 @@ export function Messages({
                           );
                         })}
                       </div>
+                      {/* who wrote back, as asked on the move to Replied (Ashmit, 12 Dec 2026) */}
+                      <input
+                        key={`${lead.id}:${i}:who`}
+                        defaultValue={afterOf(k.who)}
+                        onBlur={(e) => saveAfter(k.who, e.target.value)}
+                        placeholder="Who replied: their name"
+                        aria-label="Who replied: their name"
+                        maxLength={200}
+                        className={`${INPUT} max-w-sm`}
+                      />
                       {afterOf(k.on) && (
                         <input
                           key={`${lead.id}:${i}:${afterOf(k.on)}`}

@@ -564,11 +564,16 @@ export const AFTER = { reply: "reply:text", replyOn: "reply:on", until: "parked:
 // more than one reply, one per platform they wrote back on, each with who
 // wrote it: their email, or their Instagram or LinkedIn username (Abhishek,
 // 21 Nov 2026). The first keeps AFTER's names, the next add ":2", ":3"
+// who: the person's name, picked from the lead's people or typed, as asked
+// when the lead is moved to Replied (Ashmit, 12 Dec 2026)
 export const replyKeys = (n: number) => {
   const at = n === 1 ? "" : `:${n}`;
-  return { text: `${AFTER.reply}${at}`, on: `${AFTER.replyOn}${at}`, from: `reply:from${at}` };
+  return { text: `${AFTER.reply}${at}`, on: `${AFTER.replyOn}${at}`, from: `reply:from${at}`, who: `reply:who${at}` };
 };
-export const REPLY_KEY = /^reply:(text|on|from)(:([2-9]|1\d|20))?$/;
+export const REPLY_KEY = /^reply:(text|on|from|who)(:([2-9]|1\d|20))?$/;
+// where a reply can come from
+export const REPLY_PLATFORMS = ["email", "instagram", "linkedin"] as const;
+export type ReplyInput = { who: string; on: string; from?: string; text?: string };
 // how many replies a lead has kept: the highest one with anything in it, at least one
 export function replyCount(vars: Record<string, unknown>): number {
   let n = 1;
@@ -578,6 +583,47 @@ export function replyCount(vars: Record<string, unknown>): number {
   }
   return n;
 }
+// A reply asked for as a lead moves to Replied: into the first free reply
+// (the first, when nothing's written in it yet; else the one after the
+// last), as the lead's fill-ins to set. null: not enough to keep (who and
+// where are needed), or a platform it can't be.
+export function replyVars(vars: Record<string, unknown>, r: ReplyInput): Record<string, string> | null {
+  const who = r.who.trim().slice(0, 200);
+  const on = r.on.trim();
+  if (!who || !(REPLY_PLATFORMS as readonly string[]).includes(on)) return null;
+  const first = replyKeys(1);
+  const empty = ![first.text, first.on, first.from, first.who].some((k) => typeof vars[k] === "string" && (vars[k] as string).trim());
+  const k = replyKeys(empty ? 1 : Math.min(20, replyCount(vars) + 1));
+  const out: Record<string, string> = { [k.who]: who, [k.on]: on };
+  const from = (r.from ?? "").trim().slice(0, 200);
+  const text = (r.text ?? "").trim().slice(0, 20000);
+  if (from) out[k.from] = from;
+  if (text) out[k.text] = text;
+  return out;
+}
+
+// Whether moving a lead asks who replied and where (Ashmit, 12 Dec 2026):
+// into a Replied stage from before it (In process), not between the stages
+// that come after a reply
+export function asksWhoReplied(stages: Pick<StageData, "id" | "name" | "role">[], from: string, to: string): boolean {
+  const target = stages.find((s) => s.id === to);
+  if (!target || !isReplied(target) || from === to) return false;
+  const i = stages.findIndex((s) => s.id === from);
+  const sections = stageSections(stages);
+  return i < 0 || (sections ? sections[i] !== "replied" : !isReplied(stages[i]));
+}
+
+// The lead's latest reply, for its card: who wrote back and where. null
+// when none is written in.
+export function latestReply(vars: Record<string, unknown>): { who: string; on: string; from: string } | null {
+  for (let n = replyCount(vars); n >= 1; n--) {
+    const k = replyKeys(n);
+    const get = (key: string) => (typeof vars[key] === "string" ? (vars[key] as string).trim() : "");
+    if (get(k.who) || get(k.on)) return { who: get(k.who), on: get(k.on), from: get(k.from) };
+  }
+  return null;
+}
+
 // The parked leads due a reminder today, every day until they leave Parked
 // for later (Abhishek, 28 Nov 2026: a hard rule, cleared it comes back the
 // next day): from their day to reach out again, or with none, from the day

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { podcastName, emailStarts, stampEmails, facetLabel, leadingFacet, cleanValue, DREAM_156, fillParts, fillText, readEdit, isFilled, leadVars, messageGroups, messagePhases, optionLabel, dayOf, dayPlatform, defaultMessage, markedOn, moveNeedsReason, outreachStats, reachedByDay, reachOutCounts, reachOutDays, readMarks, requestDay, draftKey, keepDay, handleOf, linkName, openerIndex, preparedFor, sequenceTabs, shownDraftKey, stageSections, tracksOutreach, withMark, type Contact, type Marks, type Platform, uniqueSlug, variablesIn, facets, parseAmount, passesFacets, approvalIn, approvalKey, approvalKeys, approvalsMissing, dayLeft, pinnedPages, togglePagePin, needsApprovals, personOpeners, openerOwn, unapprovedLines, unapprovedText, varsFor, dayOff, chosenFor, misfitsOpens, stageVersions, dueReminders, isParts, roleOf, replyCount, replyKeys, REPLY_KEY, mailOpens, liveEmail, type MailPatch } from "./space.ts";
+import { podcastName, emailStarts, stampEmails, facetLabel, leadingFacet, cleanValue, DREAM_156, fillParts, fillText, readEdit, isFilled, leadVars, messageGroups, messagePhases, optionLabel, dayOf, dayPlatform, defaultMessage, markedOn, moveNeedsReason, outreachStats, reachedByDay, reachOutCounts, reachOutDays, readMarks, requestDay, draftKey, keepDay, handleOf, linkName, openerIndex, preparedFor, sequenceTabs, shownDraftKey, stageSections, tracksOutreach, withMark, type Contact, type Marks, type Platform, uniqueSlug, variablesIn, facets, parseAmount, passesFacets, approvalIn, approvalKey, approvalKeys, approvalsMissing, dayLeft, pinnedPages, togglePagePin, needsApprovals, personOpeners, openerOwn, unapprovedLines, unapprovedText, varsFor, dayOff, chosenFor, misfitsOpens, stageVersions, dueReminders, isParts, roleOf, replyCount, replyKeys, REPLY_KEY, replyVars, latestReply, asksWhoReplied, mailOpens, liveEmail, type MailPatch } from "./space.ts";
 
 const order = ["shortlist", "day1", "day2", "day3", "dead"].map((id) => ({ id, name: id }));
 
@@ -805,8 +805,8 @@ test("a stage keeps what it's for whatever it's renamed to", () => {
 });
 
 test("more than one reply: the first keeps the old names, the count is the highest one filled", () => {
-  assert.deepEqual(replyKeys(1), { text: "reply:text", on: "reply:on", from: "reply:from" });
-  assert.deepEqual(replyKeys(3), { text: "reply:text:3", on: "reply:on:3", from: "reply:from:3" });
+  assert.deepEqual(replyKeys(1), { text: "reply:text", on: "reply:on", from: "reply:from", who: "reply:who" });
+  assert.deepEqual(replyKeys(3), { text: "reply:text:3", on: "reply:on:3", from: "reply:from:3", who: "reply:who:3" });
   assert.equal(replyCount({}), 1);
   assert.equal(replyCount({ "reply:text": "Hi", "reply:on:2": "instagram", "reply:text:3": "" }), 2);
   assert.ok(REPLY_KEY.test("reply:from:20") && !REPLY_KEY.test("reply:text:1") && !REPLY_KEY.test("reply:text:21"));
@@ -838,4 +838,35 @@ test("email opens come in live, and never undo newer data", () => {
   // an open taken back (one of us looking), and a bounce with nothing opened
   assert.equal(live({ k: "a", opens: 0, bounced: false, at: 2000 }).email.openedBy.length, 0);
   assert.equal(live({ k: "a", opens: 0, bounced: true, at: 2000 }).email.bounced, true);
+});
+
+test("a reply asked for on the move to Replied goes into the first free reply", () => {
+  assert.deepEqual(replyVars({}, { who: " Dr Jane Kim ", on: "instagram", from: "@drjanekim", text: "" }), { "reply:who": "Dr Jane Kim", "reply:on": "instagram", "reply:from": "@drjanekim" });
+  // one already written in: the next one
+  assert.deepEqual(replyVars({ "reply:on": "email", "reply:text": "Sounds good" }, { who: "Sam", on: "linkedin" }), { "reply:who:2": "Sam", "reply:on:2": "linkedin" });
+  // who and where are needed, and where is one of the platforms
+  assert.equal(replyVars({}, { who: "", on: "email" }), null);
+  assert.equal(replyVars({}, { who: "Sam", on: "fax" }), null);
+});
+
+test("a card shows the latest reply's who and where", () => {
+  assert.equal(latestReply({}), null);
+  assert.deepEqual(latestReply({ "reply:who": "Jane", "reply:on": "email", "reply:who:2": "Sam", "reply:on:2": "instagram", "reply:from:2": "@sam" }), { who: "Sam", on: "instagram", from: "@sam" });
+  assert.deepEqual(latestReply({ "reply:on": "linkedin" }), { who: "", on: "linkedin", from: "" });
+});
+
+test("only a move into Replied from before it asks who replied", () => {
+  const st = [
+    { id: "a", name: "Ready to reach out" },
+    { id: "d1", name: "Day 1" },
+    { id: "d2", name: "Day 2" },
+    { id: "dead", name: "Dead" },
+    { id: "r", name: "Replied", role: "replied" },
+    { id: "audit", name: "Audit sent" },
+  ];
+  assert.equal(asksWhoReplied(st, "d1", "r"), true);
+  assert.equal(asksWhoReplied(st, "dead", "r"), true);
+  assert.equal(asksWhoReplied(st, "audit", "r"), false);
+  assert.equal(asksWhoReplied(st, "d1", "audit"), false);
+  assert.equal(asksWhoReplied(st, "r", "r"), false);
 });

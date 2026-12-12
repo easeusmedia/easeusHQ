@@ -4,11 +4,12 @@ import { Fragment, useState } from "react";
 import { flushSync } from "react-dom";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ChevronDown, Eye, Plus, Trash2 } from "lucide-react";
-import { dayOf, moveNeedsReason, phaseKey, SECTIONS, stageSections, toneOf, type BoardData, type LeadData, type MarkChange, type Section, type StageData, tracksOutreach } from "@/lib/space";
+import { asksWhoReplied, dayOf, moveNeedsReason, phaseKey, SECTIONS, stageSections, toneOf, type BoardData, type LeadData, type MarkChange, type ReplyInput, type Section, type StageData, tracksOutreach } from "@/lib/space";
 import { sortBetween } from "@/lib/reorder";
 import { DEPT } from "@/lib/scope";
 import { createStage, deleteStage, moveLead, orderStages, renameStage, reorderLead } from "./actions";
 import { ReasonDialog } from "./ReasonDialog";
+import { ReplyDialog } from "./ReplyDialog";
 import { LeadCard } from "./LeadCard";
 import { ImportLeads } from "./ImportLeads";
 import { Warning } from "./Warning";
@@ -187,6 +188,8 @@ export function LeadBoard({
   // held after closing too, so the dialogs keep their words while they fade
   const [asking, setAsking] = useState<{ open: boolean; lead: LeadData; from: StageData; to: StageData; sortOrder: number; at: number } | null>(null);
   const [removing, setRemoving] = useState<{ open: boolean; stage: StageData } | null>(null);
+  // into Replied: who replied and where, before it moves (ReplyDialog)
+  const [replying, setReplying] = useState<{ open: boolean; lead: LeadData; to: StageData; sortOrder: number; at: number } | null>(null);
   // how many cards each column shows, and the sections folded away
   const paging = usePaging(filterKey);
   const [folded, setFolded] = useState<Set<Section>>(() => new Set());
@@ -220,10 +223,10 @@ export function LeadBoard({
 
   // `at` is its place in the new column, which grows by one when that's
   // past its last card showing, to keep the lead in view
-  async function move(id: string, stageId: string, sortOrder: number, at: number, reason?: string) {
+  async function move(id: string, stageId: string, sortOrder: number, at: number, reason?: string, reply?: ReplyInput) {
     paging.atLeast(stageId, at + 1);
     update((l) => ({ moved: { ...l.moved, [id]: { stageId, sortOrder } } }));
-    const res = await moveLead(id, stageId, sortOrder, reason).catch(() => ({ error: OFFLINE, needsReason: false }));
+    const res = await moveLead(id, stageId, sortOrder, reason, reply).catch(() => ({ error: OFFLINE, needsReason: false }));
     if (res.error) update((l) => ({ moved: without(l.moved, id) }));
     else router.refresh();
     return res;
@@ -254,6 +257,8 @@ export function LeadBoard({
       return;
     }
     const from = stages.find((s) => s.id === lead.stageId);
+    // into Replied: who and where first; that's its reason too
+    if (asksWhoReplied(stages, lead.stageId, stage.id)) return setReplying({ open: true, lead, to: stage, sortOrder, at: index });
     if (from && moveNeedsReason(stages, lead.stageId, stage.id)) return setAsking({ open: true, lead, from, to: stage, sortOrder, at: index });
     move(id, stage.id, sortOrder, index).then((res) => {
       // the stages changed under us and this now skips one: ask after all
@@ -636,6 +641,20 @@ export function LeadBoard({
           const res = await move(asking.lead.id, asking.to.id, asking.sortOrder, asking.at, reason);
           if (res.error) return res.error;
           setAsking((a) => a && { ...a, open: false });
+        }}
+      />
+
+      <ReplyDialog
+        open={!!replying?.open}
+        lead={replying?.lead ?? null}
+        fields={board.fields}
+        to={replying?.to.name ?? "Replied"}
+        onCancel={() => setReplying((r) => r && { ...r, open: false })}
+        onConfirm={async (reply) => {
+          if (!replying) return;
+          const res = await move(replying.lead.id, replying.to.id, replying.sortOrder, replying.at, undefined, reply);
+          if (res.error) return res.error;
+          setReplying((r) => r && { ...r, open: false });
         }}
       />
 
