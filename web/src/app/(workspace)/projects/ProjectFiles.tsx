@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, AudioLines, CalendarCheck, Check, File as FileIcon, FileText, Film, History, Image as ImageIcon, Pencil, PenLine, Plus, Trash2, X } from "lucide-react";
-import { TYPE_ORDER } from "@/lib/deliverableTypes";
+import { TYPE_ORDER, typeNamed } from "@/lib/deliverableTypes";
 import { Dropdown } from "../Dropdown";
 import { addProjectAsset, updateProjectAsset, deleteProjectAsset } from "../clients/actions";
 import { createWorkTag } from "../team/actions";
@@ -431,7 +431,11 @@ function AssetForm({
   onSubmit: (input: { name: string; contentType: string; link: string; tagIds: string[]; dueDate: string; draftDate: string }) => Promise<string | null>;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
-  const [contentType, setContentType] = useState(initial?.contentType ?? TYPE_ORDER[0]);
+  // a new file's type is what its name says until one is picked (Abhishek, 14
+  // Dec 2026): it started as Long-form, so a "YouTube Copy" left at that went
+  // in Drive's Full Length folder
+  const [pickedType, setPickedType] = useState<string | null>(initial?.contentType ?? null);
+  const contentType = pickedType ?? typeNamed(name);
   const [link, setLink] = useState(initial?.link ?? "");
   const [tagIds, setTagIds] = useState<string[]>(initial?.tags?.map((t) => t.id) ?? []);
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? "");
@@ -473,7 +477,7 @@ function AssetForm({
           className={`${field} sm:flex-1`}
         />
         <div className="sm:w-52">
-          <Dropdown defaultValue={contentType} options={TYPE_OPTIONS} onChange={setContentType} />
+          <Dropdown value={contentType} options={TYPE_OPTIONS} onChange={setPickedType} />
         </div>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">

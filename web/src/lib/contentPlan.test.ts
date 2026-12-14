@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_PLAN, planDeliverables, planFor, planFromDeliverables, planTasks } from "./contentPlan.ts";
+import { typeNamed } from "./deliverableTypes.ts";
+import { typeFolder } from "./driveNames.ts";
 
 test("delivered a week on: made on the 1st, the trailer the 7th, the long-form the 8th, the reels the 8th and 9th", () => {
   const tasks = planTasks(DEFAULT_PLAN, ["YouTube Long-Form", "Reel Trailer", "Reel"], "Podcast 30", "2026-10-01");
@@ -100,4 +102,22 @@ test("a number that isn't for a project leaves the blueprint's", () => {
   // a kind the blueprint has none of still gets one
   assert.equal(counts([{ name: "Bonus reels", detail: "4 per month" }])["Bonus Reel"], 1);
   assert.equal(counts([{ name: "Bonus reels", detail: "2 per episode" }])["Bonus Reel"], 2);
+});
+
+test("a file's type is the one its name says", () => {
+  assert.equal(typeNamed("Jane's Solo (End of Year) YouTube Copy"), "YouTube Copy");
+  assert.equal(typeNamed("YT Copy"), "YouTube Copy");
+  assert.equal(typeNamed("Jane Doe Long-form description"), "YouTube Copy");
+  assert.equal(typeNamed("Jane Doe Long-form Thumbnail"), "Thumbnails");
+  assert.equal(typeNamed("Jane Doe Long-form"), "YouTube Long-Form");
+  assert.equal(typeNamed("Jane Doe Full Length"), "YouTube Long-Form");
+  assert.equal(typeNamed("Jane Doe Trailer"), "Reel Trailer");
+  assert.equal(typeNamed("Jane Doe Bonus Reel 1"), "Bonus Reel");
+  assert.equal(typeNamed("Podcast Episode 4 Reel-3"), "Reel");
+  assert.equal(typeNamed("Audio File"), "Audio");
+  // and so goes in the Copy folder, never the Full Length beside it
+  assert.deepEqual(typeFolder(typeNamed("Jane Doe YouTube Copy"), [{ name: "Full Length" }]), { make: "Copy" });
+  // nothing said: Other, never the long-form
+  assert.equal(typeNamed("Jane Doe"), "Misc.");
+  assert.equal(typeNamed(""), "Misc.");
 });

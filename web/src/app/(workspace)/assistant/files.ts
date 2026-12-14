@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { pickByName } from "@/lib/assistant";
+import { typeNamed } from "@/lib/deliverableTypes";
 import { normalizeUrl } from "@/lib/links";
 import { children, exportFolder, exportsItem, exportsItemAt, findInExports, folder, restoreItem, updateFolder, type DriveItem } from "@/lib/drive";
 import { shareFiles, shareIdFrom } from "@/lib/frameio";
@@ -154,7 +155,7 @@ export async function prepareFile(ref: string, c: Changes, question = ""): Promi
         const name = text(c.name) || ref;
         const raw = text(c.link);
         if (raw && !linkOf(raw)) return "That doesn't look like a link.";
-        const type = text(c.type) || "Misc.";
+        const type = text(c.type) || typeNamed(name);
         return out(p.id, `${p.where} · ${p.name}`, [{ field: "New file", from: "", to: `${name} (${type})${raw ? `, ${linkOf(raw)}` : ""}` }], { name, type, link: linkOf(raw) ?? "" });
       }
       case "copy": {
