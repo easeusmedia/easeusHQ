@@ -1055,9 +1055,11 @@ async function workOf(ref: FileRef) {
 }
 
 // What's on the other end of its review link, and where it would go.
+// A trailer's other shape is looked for beside its share (lib/frameio); missing:
+// the one still not found, so the prompt says only one format is going.
 export async function frameioFilesFor(
   ref: FileRef
-): Promise<{ files?: DeliverableFile[]; error?: string }> {
+): Promise<{ files?: DeliverableFile[]; missing?: "vertical" | "horizontal"; error?: string }> {
   const actor = await sessionActor();
   if (!actor) return { error: "Your session has ended. Please sign in again." };
 
@@ -1069,14 +1071,17 @@ export async function frameioFilesFor(
   try {
     const shareId = await shareIdFrom(task.frameioLink);
     if (!shareId) return { error: "That Frame.io link doesn't lead to a share." };
-    const files = await shareFiles(shareId);
+    const trailer = /trailer/i.test(task.type ?? "");
+    const files = await shareFiles(shareId, { otherFormat: trailer });
     if (files.length === 0) return { error: "That Frame.io share has no files in it." };
 
     // where each would go and what it would be called, found or to be made, without making anything
     const where = await deliveryFolder(task, true).catch(() => null);
     const destination = (f: FrameioFile) => (where ? `${where.path} / ${where.already(f)?.name ?? where.nameFor(f)}` : `Creative Exports / ${task.project.client.name} / ${task.project.name || task.project.type}`);
     const together = sameVideo(files);
-    return { files: files.map((f) => ({ id: f.id, name: f.name, size: f.size, ready: f.ready, destination: destination(f), picked: together, vertical: isVertical(f), elsewhere: where?.elsewhere(f)?.name })) };
+    const shapes = new Set(files.filter((f) => f.width && f.height).map(isVertical));
+    const missing = trailer && shapes.size === 1 ? (shapes.has(true) ? "horizontal" : "vertical") : undefined;
+    return { files: files.map((f) => ({ id: f.id, name: f.name, size: f.size, ready: f.ready, destination: destination(f), picked: together, vertical: isVertical(f), elsewhere: where?.elsewhere(f)?.name })), missing };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Couldn't reach Frame.io." };
   }
@@ -1137,7 +1142,7 @@ export async function copyFrameioFileToDrive(
     if (!shareId) return { error: "That Frame.io link doesn't lead to a share." };
     // re-listed rather than trusting what the prompt was showing: these
     // download addresses are signed and short-lived
-    const file = (await shareFiles(shareId)).find((f) => f.id === fileId);
+    const file = (await shareFiles(shareId, { otherFormat: /trailer/i.test(task.type ?? "") })).find((f) => f.id === fileId);
     if (!file) return { error: "That file is no longer in the share." };
     if (!file.downloadUrl || !file.ready) return { error: "Frame.io hasn't finished processing that file yet." };
 

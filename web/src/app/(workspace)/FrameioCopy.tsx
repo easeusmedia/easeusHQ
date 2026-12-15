@@ -85,6 +85,8 @@ export function useFrameioCopy(work: FileRef, when: { done?: () => void; failed?
     // which of several files to deliver, by id
     picked?: string[];
     why?: string;
+    // a trailer's other format, not found on Frame.io
+    missing?: string;
   }>({ state: "idle" });
   const job = useSyncExternalStore(
     subscribe,
@@ -113,7 +115,7 @@ export function useFrameioCopy(work: FileRef, when: { done?: () => void; failed?
     setFound({ state: "loading" });
     const res: Awaited<ReturnType<typeof frameioFilesFor>> = await frameioFilesFor(work).catch(() => ({ error: "Couldn't reach Frame.io." }));
     if (res.error || !res.files?.length) return setFound({ state: "unavailable", why: res.error ?? "Nothing in that share." });
-    setFound({ state: "ready", files: res.files, picked: res.files.filter((f) => f.picked).map((f) => f.id) });
+    setFound({ state: "ready", files: res.files, picked: res.files.filter((f) => f.picked).map((f) => f.id), missing: res.missing });
   }
 
   // as the prompt opens: nothing yet, or what Frame.io has. One under way
@@ -231,6 +233,7 @@ export function FrameioOffer({ offer, onCopy, disabled = false }: { offer: Retur
               <div key={f.id}>{about}</div>
             );
           })}
+          {"missing" in fio && fio.missing && <p className="text-[12px] leading-snug text-amber-300">No {fio.missing} version of this trailer is in its Frame.io folder.</p>}
           {offer.progress !== null ? (
             <div className="flex min-h-8 items-center gap-1.5">
               <Progress value={offer.progress} label={offer.delivering ? "Delivering…" : `Copying ${"step" in fio && fio.step ? `${fio.step} ` : ""}to Drive`} className="flex-1 text-xs" />

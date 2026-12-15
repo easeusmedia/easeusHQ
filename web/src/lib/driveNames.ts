@@ -152,6 +152,21 @@ export function sameVideo(files: Picture[]): boolean {
   return new Set(known.map((f) => Math.sign(f.width! - f.height!))).size === known.length && Math.min(...lengths) >= 0.9 * Math.max(...lengths);
 }
 
+// A trailer's other format, out of what's beside its share in Frame.io
+// (Abhishek, 15 Dec 2026: the vertical one goes in the same folder, often
+// unshared). The other shape, as long to within a second or 2% (the same
+// edit, exported again), the newest if there are several. None when the share
+// already has both shapes, or its video's shape and length aren't known yet.
+const shapeOf = (f: Pick<Picture, "width" | "height">) => Math.sign(f.width! - f.height!);
+export function otherFormat<T extends Picture & { createdAt: string | null }>(shared: Picture[], beside: T[]): T | null {
+  const known = shared.filter((f) => f.width && f.height && f.seconds);
+  if (!known.length || new Set(known.map(shapeOf)).size > 1 || !shapeOf(known[0])) return null;
+  const want = -shapeOf(known[0]);
+  const s = known[0].seconds!;
+  const fits = beside.filter((f) => f.width && f.height && f.seconds && shapeOf(f) === want && Math.abs(f.seconds - s) <= Math.max(1, 0.02 * s));
+  return fits.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))[0] ?? null;
+}
+
 function topicOf(title: string, original: string | null, names: string[], fileName = ""): string | null {
   const tidy = (t: string) => t.replace(/\s+/g, " ").replace(/^[\s\-–—:·|,.]+|[\s\-–—:·|,.]+$/g, "").trim();
   const afterNumber = title.match(/\b(?:reel|trailer|thumbnail|long[- ]?form|audio)\s*#?\s*\d+\s*[-–—:·|]\s*(.+)$/i)?.[1];

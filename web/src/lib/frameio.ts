@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { otherFormat } from "./driveNames";
 
 // Reading finished work out of Frame.io.
 //
@@ -183,7 +184,7 @@ type RawFile = {
   metadata?: { field_definition_name?: string; value?: unknown }[];
 };
 
-type RawAsset = RawFile & { head_version?: RawFile };
+type RawAsset = RawFile & { head_version?: RawFile; parent_id?: string };
 
 // A share's contents, from whichever Frame.io account owns it: the chosen
 // one first, then any other this login can reach — the team's shares are
@@ -274,27 +275,54 @@ export async function shareComments(shareId: string): Promise<FrameioComment[]> 
 //
 // The addresses are short-lived signed URLs. They are fetched at the moment
 // they're used and never stored, so a copy always re-lists the share.
-export async function shareFiles(shareId: string): Promise<FrameioFile[]> {
-  const { assets } = await shareAssets(shareId, "?include=media_links.original,metadata");
-  const measured = (f: RawFile, field: string) => {
+//
+// otherFormat: a trailer's other shape too, from the folder its share's video
+// is in (lib/driveNames otherFormat), when the share doesn't have it.
+export async function shareFiles(shareId: string, { otherFormat: withOther = false } = {}): Promise<FrameioFile[]> {
+  const { accountId, assets } = await shareAssets(shareId, `?include=${INCLUDE}`);
+  const files = assets
+    .map((a) => (a.type === "version_stack" && a.head_version ? a.head_version : a))
+    .filter((f) => (f.type ?? "file") === "file")
+    .map(asFile);
+  if (!withOther) return files;
+  // ponytail: a folder's first 100 items; a busier folder needs its next pages
+  const own = new Set(assets.map((a) => a.id));
+  const beside = await Promise.all(
+    [...new Set(assets.map((a) => a.parent_id).filter((p): p is string => !!p))].map(async (folder) => {
+      const items = ((await api(`/accounts/${accountId}/folders/${folder}/children?include=${INCLUDE}&page_size=100`).catch(() => null))?.data ?? []) as RawAsset[];
+      return Promise.all(
+        items
+          .filter((i) => !own.has(i.id))
+          .map(async (i): Promise<RawFile | undefined> => {
+            if (i.type !== "version_stack") return i;
+            const cuts = ((await api(`/accounts/${accountId}/version_stacks/${i.id}/children?include=${INCLUDE}`).catch(() => null))?.data ?? []) as RawFile[];
+            return [...cuts].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""))[0];
+          }),
+      );
+    }),
+  );
+  const other = otherFormat(files, beside.flat().filter((f): f is RawFile => (f?.type ?? "") === "file").map(asFile));
+  return other ? [...files, other] : files;
+}
+
+const INCLUDE = "media_links.original,metadata";
+function asFile(f: RawFile): FrameioFile {
+  const measured = (field: string) => {
     const value = f.metadata?.find((m) => m.field_definition_name === field)?.value;
     return typeof value === "number" ? value : null;
   };
-  return assets
-    .map((a) => (a.type === "version_stack" && a.head_version ? a.head_version : a))
-    .filter((f) => (f.type ?? "file") === "file")
-    .map((f) => ({
-      id: f.id,
-      name: f.name,
-      size: f.file_size ?? null,
-      mediaType: f.media_type ?? null,
-      ready: (f.status ?? "") === "transcoded" && !!f.media_links?.original?.download_url,
-      createdAt: f.created_at ?? null,
-      downloadUrl: f.media_links?.original?.download_url ?? null,
-      width: measured(f, "Resolution - Width"),
-      height: measured(f, "Resolution - Height"),
-      seconds: measured(f, "Duration"),
-    }));
+  return {
+    id: f.id,
+    name: f.name,
+    size: f.file_size ?? null,
+    mediaType: f.media_type ?? null,
+    ready: (f.status ?? "") === "transcoded" && !!f.media_links?.original?.download_url,
+    createdAt: f.created_at ?? null,
+    downloadUrl: f.media_links?.original?.download_url ?? null,
+    width: measured("Resolution - Width"),
+    height: measured("Resolution - Height"),
+    seconds: measured("Duration"),
+  };
 }
 
 // A cut's smallest playable copy (Frame.io's 180p proxy), for taking a

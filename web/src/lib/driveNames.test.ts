@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliveryFileName, deliveryRenames, isTypeFolder, isVertical, matchFolder, normalizeFolderName, projectFolderScore, sameVideo, typeFolder } from "./driveNames.ts";
+import { deliveryFileName, deliveryRenames, isTypeFolder, otherFormat, isVertical, matchFolder, normalizeFolderName, projectFolderScore, sameVideo, typeFolder } from "./driveNames.ts";
 
 // the real contents of Creative Exports, which is what this has to survive
 const EXISTING = [
@@ -221,4 +221,19 @@ test("a file put in Drive by hand under any name is renamed as the app would hav
   assert.deepEqual(deliveryRenames(piece("YouTube Long-Form", "Jane Doe Long-form"), [at("Full Length Vertical.mp4", 0)]), []);
   // a kind the app doesn't name keeps its own
   assert.deepEqual(deliveryRenames(piece("Graphic", "Jane Doe Poster"), [at("poster final.png", 0)]), []);
+});
+
+test("a trailer's vertical version beside its share in Frame.io goes with it", () => {
+  const at = (width: number | null, height: number | null, seconds: number | null, createdAt: string, name = "x") => ({ name, width, height, seconds, ready: true, createdAt });
+  const shared = [at(3840, 2160, 57.08, "2026-12-15T05:55")];
+  // the same edit, vertical: taken; the newest of two
+  assert.equal(otherFormat(shared, [at(3840, 2160, 57.08, "2026-12-15T06:10", "duplicate"), at(1080, 1920, 57, "2026-12-15T06:39", "Trailer- Reel")])?.name, "Trailer- Reel");
+  assert.equal(otherFormat(shared, [at(1080, 1920, 57.1, "2026-12-14T06:00", "old"), at(1080, 1920, 57.05, "2026-12-15T06:39", "new")])?.name, "new");
+  // a vertical share finds its horizontal
+  assert.equal(otherFormat([at(1080, 1920, 64.2, "2026-12-01")], [at(1920, 1080, 64.5, "2026-12-01", "wide")])?.name, "wide");
+  // another edit (another episode's trailer, a reel), or a shape not known: nothing
+  assert.equal(otherFormat(shared, [at(1080, 1920, 63, "2026-12-15"), at(1080, 1920, 30, "2026-12-15"), at(null, null, null, "2026-12-15")]), null);
+  // the share has both already, or its own video isn't measured yet
+  assert.equal(otherFormat([...shared, at(1080, 1920, 57, "2026-12-15")], [at(1080, 1920, 57, "2026-12-15")]), null);
+  assert.equal(otherFormat([at(null, null, null, "2026-12-15")], [at(1080, 1920, 57, "2026-12-15")]), null);
 });
