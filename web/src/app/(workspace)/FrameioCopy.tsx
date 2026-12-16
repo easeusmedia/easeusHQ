@@ -52,11 +52,11 @@ const progressOf = (j: CopyJob) => {
 };
 
 // One file across, through api/drive-copy, which says how far as it goes.
-async function copyOne(work: FileRef, fileId: string, onProgress: (done: number) => void, signal: AbortSignal): Promise<{ url?: string; error?: string }> {
+async function copyOne(work: FileRef, fileId: string, onProgress: (done: number) => void, signal: AbortSignal): Promise<{ url?: string; folder?: string; error?: string }> {
   const res = await fetch("/api/drive-copy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ref: work, fileId }), signal });
   if (!res.ok || !res.body) return { error: "The copy couldn't start. Try again." };
   const lines = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let answer: { url?: string; error?: string } = { error: "The copy didn't finish. Try again." };
+  let answer: { url?: string; folder?: string; error?: string } = { error: "The copy didn't finish. Try again." };
   let rest = "";
   for (;;) {
     const { value, done } = await lines.read();
@@ -64,7 +64,7 @@ async function copyOne(work: FileRef, fileId: string, onProgress: (done: number)
     const parts = (rest + value).split("\n");
     rest = parts.pop() ?? "";
     for (const part of parts) {
-      const line = JSON.parse(part) as { n?: number; of?: number; url?: string; error?: string };
+      const line = JSON.parse(part) as { n?: number; of?: number; url?: string; folder?: string; error?: string };
       if (typeof line.n === "number") onProgress(line.of ? line.n / line.of : 0);
       else answer = line;
     }
@@ -142,16 +142,19 @@ export function useFrameioCopy(work: FileRef, when: { done?: () => void; failed?
     changed();
     const failed = (why: string) => set(key, { state: "failed", why });
     const urls: string[] = [];
+    let folder: string | undefined;
     for (const [i, file] of files.entries()) {
       set(key, { at: i });
       const res = await copyOne(work, file.id, (d) => set(key, (j) => ({ done: j.done.map((x, k) => (k === i ? d : x)) })), stop.signal).catch(() => ({ error: "The copy didn't finish. Try again.", url: undefined }));
       if (stop.signal.aborted) return set(key, { state: "cancelled" });
       if (res.error || !res.url) return failed(`${files.length > 1 ? `${file.name}: ` : ""}${res.error ?? "No link came back."}`);
       urls.push(res.url);
+      folder = ("folder" in res && res.folder) || folder;
       set(key, (j) => ({ done: j.done.map((x, k) => (k === i ? 1 : x)) }));
     }
-    // the delivery carries the horizontal one's link, when there is one
-    const driveLink = urls[Math.max(0, files.findIndex((f) => !f.vertical))];
+    // several (a trailer and its vertical): the folder they're in, so the
+    // client's project file opens both (Abhishek, 16 Dec 2026); one: its own link
+    const driveLink = files.length > 1 && folder ? `https://drive.google.com/drive/folders/${folder}` : urls[Math.max(0, files.findIndex((f) => !f.vertical))];
     set(key, { state: "delivering" });
     const reason = await deliver(driveLink).catch(() => "It couldn't be delivered. Try again.");
     if (reason) return failed(reason);

@@ -1129,7 +1129,7 @@ export async function copyFrameioFileToDrive(
   fileId: string,
   sent?: (bytes: number, of: number) => void,
   stop?: AbortSignal
-): Promise<{ url?: string; path?: string; error?: string }> {
+): Promise<{ url?: string; path?: string; folder?: string; error?: string }> {
   const actor = await sessionActor();
   if (!actor) return { error: "Your session has ended. Please sign in again." };
   if (actor.role === "employee") return { error: "Only the core team can deliver a file." };
@@ -1148,11 +1148,12 @@ export async function copyFrameioFileToDrive(
 
     const folder = await deliveryFolder(task, false);
     const there = folder.already(file);
-    if (there) return { url: `https://drive.google.com/file/d/${there.id}/view`, path: `${folder.path} / ${there.name}` };
+    // folder: the one it went in, the delivery's link when several go (FrameioCopy)
+    if (there) return { url: `https://drive.google.com/file/d/${there.id}/view`, path: `${folder.path} / ${there.name}`, folder: folder.id };
     const name = folder.nameFor(file);
     const size = file.size ?? 0;
     const uploaded = await uploadFromUrl(file.downloadUrl, { name, type: file.mediaType ?? "video/mp4", size }, folder.id, typeof sent === "function" ? (bytes) => sent(bytes, size) : undefined, stop instanceof AbortSignal ? stop : undefined);
-    return { url: uploaded.url, path: `${folder.path} / ${name}` };
+    return { url: uploaded.url, path: `${folder.path} / ${name}`, folder: folder.id };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Couldn't copy that file." };
   }
