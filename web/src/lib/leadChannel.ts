@@ -123,13 +123,21 @@ const PICTURES_A_DAY = 30;
 export async function fillLeadPictures(boardId: string, origin?: string, most = 12): Promise<number> {
   const board = await prisma.space.findUnique({ where: { id: boardId }, select: { fields: { select: { id: true, kind: true } } } });
   if (!board) return 0;
-  const leads = await prisma.lead.findMany({ where: { boardId }, orderBy: { createdAt: "desc" }, select: { id: true, values: true, channel: true } });
-  const todo = leads
-    .filter((l) => {
-      const c = l.channel as ChannelStats | null;
-      return !c?.avatars?.youtube && !c?.avatars?.instagram && !(c?.pictureTriedAt && Date.now() - Date.parse(c.pictureTriedAt) < DAY);
-    })
-    .slice(0, most);
+  // the ones with no picture, not tried today, found in the database: reading
+  // every lead's channel (its pictures, its videos) on every list load to find
+  // them was a quarter of the database's traffic (Abhishek, 21 Dec 2026)
+  const triedSince = new Date(Date.now() - DAY).toISOString();
+  const need = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Lead"
+    WHERE "boardId" = ${boardId}
+      AND coalesce(nullif(channel->'avatars'->>'youtube', ''), nullif(channel->'avatars'->>'instagram', '')) IS NULL
+      AND (nullif(channel->>'pictureTriedAt', '') IS NULL OR channel->>'pictureTriedAt' < ${triedSince})
+    ORDER BY "createdAt" DESC
+    LIMIT ${most}`;
+  const order = new Map(need.map((n, i) => [n.id, i]));
+  const todo = need.length
+    ? (await prisma.lead.findMany({ where: { id: { in: need.map((n) => n.id) } }, select: { id: true, values: true, channel: true } })).sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+    : [];
   let found = 0;
   const callback = origin && !/localhost|127\.0\.0\.1/.test(origin) ? `${origin}/api/analytics/collect?key=${await callbackKey()}` : undefined;
   // four at a time: each is one page fetch

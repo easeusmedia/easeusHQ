@@ -1,6 +1,8 @@
+import { createHash } from "crypto";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { refresh, stale, type Versioned } from "@/lib/rowCache";
 import { DEVELOPER } from "@/lib/scope";
 import { portalOf } from "@/lib/leadMarkets";
 import { DEAD_STAGE, offersOf, SHEET_STAGE, TAGS, type OutreachBoard, type SheetData, type SheetLead } from "@/lib/leadSheet";
@@ -65,48 +67,88 @@ export async function boardsOf(portalId: string) {
 
 // Everything a board shows: its stages, properties (with their tags) and
 // leads. The write-up and record load when a lead is opened.
+const BOARD_SETUP = {
+  id: true,
+  name: true,
+  slug: true,
+  stages: {
+    orderBy: { sortOrder: "asc" },
+    select: { id: true, name: true, color: true, role: true, messages: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, channel: true, subject: true, body: true, note: true } } },
+  },
+  fields: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, kind: true, onCard: true, pins: true, required: true, options: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, color: true } } } },
+} satisfies Prisma.SpaceSelect;
+const BOARD_LEAD = {
+  id: true,
+  title: true,
+  stageId: true,
+  sortOrder: true,
+  values: true,
+  vars: true,
+  marks: true,
+  picks: true,
+  approvals: true,
+  sentFrom: true,
+  assignedByName: true,
+  assignedAt: true,
+  stageSince: true,
+  createdAt: true,
+  editedByName: true,
+  editedAt: true,
+  createdBy: { select: { id: true, name: true } },
+  assignedTo: { select: { id: true, name: true } },
+  // where it has been (and when): whether it was ever reached out to, and on what
+  events: { where: { kind: { in: ["created", "moved"] } }, select: { kind: true, fromStage: true, toStage: true, createdAt: true }, orderBy: { createdAt: "asc" } },
+} satisfies Prisma.LeadSelect;
+type BoardLead = Prisma.LeadGetPayload<{ select: typeof BOARD_LEAD }>;
+type SendRow = { i: bigint; from: string | null; last: Date; opens: number; bounced: boolean; tracked: boolean };
+
+// What this server has read of each board, so a load sends only what changed
+// (Abhishek, 21 Dec 2026: a board went out whole, Amplifier ~0.9 MB, on every
+// load, and every move reloads every open board for everyone; most of
+// Supabase's free 5 GB a month). A load asks first for the board's
+// fingerprint (each row's version, xmin, which changes with every update);
+// the set-up, the leads and the email are read again only when theirs moved,
+// and then only the leads that are new or changed (lib/rowCache).
+// ponytail: a lead's creator or assignee renamed shows on it once the lead
+// next changes or the server restarts; names change about never.
+const boardsRead = new Map<string, { setup?: { v: string; data: Prisma.SpaceGetPayload<{ select: typeof BOARD_SETUP }> }; leadsV?: string; leads?: Versioned<BoardLead>; ids: Map<string, string[]>; email?: { key: string; v: string; rows: SendRow[] } }>();
 
 export async function loadBoard(boardId: string, whose: Whose): Promise<BoardData | null> {
-  const board = await prisma.space.findFirst({
-    where: { id: boardId, kind: "board" },
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      stages: {
-        orderBy: { sortOrder: "asc" },
-        select: { id: true, name: true, color: true, role: true, messages: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, channel: true, subject: true, body: true, note: true } } },
-      },
-      fields: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, kind: true, onCard: true, pins: true, required: true, options: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, color: true } } } },
-      leads: {
-        where: whose,
-        orderBy: { sortOrder: "asc" },
-        select: {
-          id: true,
-          title: true,
-          stageId: true,
-          sortOrder: true,
-          values: true,
-          vars: true,
-          marks: true,
-          picks: true,
-          approvals: true,
-          sentFrom: true,
-          assignedByName: true,
-          assignedAt: true,
-          stageSince: true,
-          createdAt: true,
-          editedByName: true,
-          editedAt: true,
-          createdBy: { select: { id: true, name: true } },
-          assignedTo: { select: { id: true, name: true } },
-          // where it has been (and when): whether it was ever reached out to, and on what
-          events: { where: { kind: { in: ["created", "moved"] } }, select: { kind: true, fromStage: true, toStage: true, createdAt: true }, orderBy: { createdAt: "asc" } },
-        },
-      },
-    },
-  });
-  if (!board) return null;
+  const kept = boardsRead.get(boardId) ?? { ids: new Map<string, string[]>() };
+  const [mark] = await prisma.$queryRaw<{ ok: boolean; setup: string | null; leads: string | null }[]>`
+    select
+      exists(select 1 from "Space" where id = ${boardId} and kind = 'board') as ok,
+      (select md5(string_agg(x, ',' order by x)) from (
+        select 's' || xmin::text as x from "Space" where id = ${boardId}
+        union all select 'g' || id || xmin::text from "BoardStage" where "boardId" = ${boardId}
+        union all select 'm' || m.id || m.xmin::text from "StageMessage" m join "BoardStage" g on g.id = m."stageId" where g."boardId" = ${boardId}
+        union all select 'f' || id || xmin::text from "BoardField" where "boardId" = ${boardId}
+        union all select 'o' || o.id || o.xmin::text from "FieldOption" o join "BoardField" f on f.id = o."fieldId" where f."boardId" = ${boardId}
+      ) c) as setup,
+      (select md5(string_agg(l.id || l.xmin::text || ':' || (select count(*) from "LeadEvent" e where e."leadId" = l.id), ',' order by l.id)) from "Lead" l where l."boardId" = ${boardId}) as leads`;
+  if (!mark?.ok) return null;
+  if (!kept.setup || kept.setup.v !== mark.setup) {
+    const data = await prisma.space.findFirst({ where: { id: boardId, kind: "board" }, select: BOARD_SETUP });
+    if (!data) return null;
+    kept.setup = { v: mark.setup ?? "", data };
+  }
+  if (kept.leadsV !== mark.leads) {
+    const now = await prisma.$queryRaw<{ id: string; v: string }[]>`select l.id, l.xmin::text || ':' || (select count(*) from "LeadEvent" e where e."leadId" = l.id) as v from "Lead" l where l."boardId" = ${boardId}`;
+    const want = stale(kept.leads, now);
+    const fresh = want.length ? await prisma.lead.findMany({ where: { id: { in: want } }, select: BOARD_LEAD }) : [];
+    kept.leads = refresh(kept.leads, now, new Map(fresh.map((l) => [l.id, l])));
+    kept.leadsV = mark.leads ?? "";
+    kept.ids = new Map();
+  }
+  // the leads this person sees, in the board's order
+  const whoseKey = JSON.stringify(whose);
+  let ids = kept.ids.get(whoseKey);
+  if (!ids) {
+    ids = (await prisma.lead.findMany({ where: { AND: [whose, { boardId }] }, orderBy: { sortOrder: "asc" }, select: { id: true } })).map((l) => l.id);
+    kept.ids.set(whoseKey, ids);
+  }
+  boardsRead.set(boardId, kept);
+  const board = { ...kept.setup.data, leads: ids.flatMap((id) => kept.leads?.rows.get(id) ?? []) };
   // Email, whatever its stage, from the sales inbox (whichever computer sent
   // it) and the mail tracker: whether anything went to each address since it
   // was put on the lead (lib/space emailStarts), from which address, and the
@@ -121,9 +163,25 @@ export async function loadBoard(boardId: string, whose: Whose): Promise<BoardDat
   for (const [id, mine] of leadAddresses) for (const a of mine) if (!pairs.has(`${a}|${startsOf.get(id)!.get(a)}`)) pairs.set(`${a}|${startsOf.get(id)!.get(a)}`, pairs.size + 1);
   const addresses = [...pairs.keys()].map((k) => k.slice(0, k.lastIndexOf("|")));
   const since = [...pairs.keys()].map((k) => new Date(Number(k.slice(k.lastIndexOf("|") + 1))).toISOString());
+  // read again only when an email to them was sent, opened or bounced since
+  const emailKey = createHash("md5").update(`${addresses.join(",")}|${since.join(",")}`).digest("hex");
+  const emailV = addresses.length
+    ? ((
+        await prisma.$queryRaw<{ v: string | null }[]>`
+          with s as (select * from unnest(${addresses}::text[], ${since}::timestamptz[]) as s(a, st))
+          select md5(string_agg(x, ',' order by x)) as v from (
+            select t.id || t.xmin::text as x from "TrackedMail" t join s on t."to" = s.a and t."sentAt" >= s.st
+            union all
+            select m.id from "MailMessage" m join s on m."to" = s.a and m.at >= s.st where m.outgoing
+          ) y`
+      )[0]?.v ?? "")
+    : "";
+  const sameEmail = kept.email && kept.email.key === emailKey && kept.email.v === emailV;
   const [sendRows, aliases] = await Promise.all([
-    addresses.length
-      ? prisma.$queryRaw<{ i: bigint; from: string | null; last: Date; opens: number; bounced: boolean; tracked: boolean }[]>`
+    sameEmail
+      ? Promise.resolve(kept.email!.rows)
+      : addresses.length
+      ? prisma.$queryRaw<SendRow[]>`
           with s as (select * from unnest(${addresses}::text[], ${since}::timestamptz[]) with ordinality as s(a, st, i))
           select i, (array_agg("from" order by at desc))[1] as "from", max(at) as last, sum(opens)::int as opens, bool_or(bounced) as bounced, bool_or(tracked) as tracked
           from (
@@ -137,6 +195,7 @@ export async function loadBoard(boardId: string, whose: Whose): Promise<BoardDat
     // to find them, on every board load
     prisma.$queryRaw<{ from: string }[]>`select "from" from "TrackedMail" group by "from" order by max("sentAt") desc limit 30`,
   ]);
+  kept.email = { key: emailKey, v: emailV, rows: sendRows };
   const sendOf = new Map(sendRows.map((r) => [Number(r.i), r]));
   const contactFields = board.fields.filter((f) => f.kind === "contacts").map((f) => f.id);
   const contactsOf = (values: unknown) => contactFields.flatMap((id) => {
@@ -321,6 +380,20 @@ export async function templatesOf(teamId: string, kind: SpaceKind) {
   return rows.filter((r) => !r.leadBank && !r.parent?.leadBank).map((r) => ({ id: r.id, name: r.parent ? `${r.name} (${r.parent.name})` : r.name }));
 }
 
+const SHEET_LEAD = {
+  id: true,
+  title: true,
+  values: true,
+  notes: true,
+  createdAt: true,
+  editedByName: true,
+  editedAt: true,
+  createdBy: { select: { id: true, name: true } },
+  stage: { select: { name: true } },
+} satisfies Prisma.LeadSelect;
+type SheetRow = Prisma.LeadGetPayload<{ select: typeof SHEET_LEAD }> & { picture: string | null };
+const sheetsRead = new Map<string, { v?: string; stagesV?: string; leads?: Versioned<SheetRow>; ids: Map<string, string[]> }>();
+
 // A Leads tab as its spreadsheet (Sales > Leads, 3 Nov 2026): the leads still
 // on it, newest first.
 export async function loadSheet(boardId: string, whose: Whose): Promise<SheetData | null> {
@@ -339,29 +412,42 @@ export async function loadSheet(boardId: string, whose: Whose): Promise<SheetDat
     },
   });
   if (!board) return null;
-  const [leads, portal, pictures] = await Promise.all([
-    prisma.lead.findMany({
-      where: { AND: [whose, { boardId }] },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        title: true,
-        values: true,
-        notes: true,
-        createdAt: true,
-        editedByName: true,
-        editedAt: true,
-        createdBy: { select: { id: true, name: true } },
-        stage: { select: { name: true } },
-      },
-    }),
-    // its market's outreach boards, one of which each lead is for (lib/leadMarkets)
-    portalOf(board.teamId, board.slug),
-    // each lead's picture alone, never the rest of its channel (YouTube's is a
-    // link; an Instagram one is kept small): lib/leadChannel fillLeadPictures
-    prisma.$queryRaw<{ id: string; pic: string | null }[]>`SELECT id, coalesce(channel->'avatars'->>'youtube', channel->'avatars'->>'instagram', channel->>'avatar') AS pic FROM "Lead" WHERE "boardId" = ${boardId} AND channel IS NOT NULL`,
-  ]);
-  const pictureOf = new Map(pictures.map((p) => [p.id, p.pic]));
+  // the leads as this server last read them, read again only when new or
+  // changed (boardsRead above, lib/rowCache); a stage renamed counts too
+  const kept = sheetsRead.get(boardId) ?? { ids: new Map<string, string[]>() };
+  const [mark] = await prisma.$queryRaw<{ leads: string | null; stages: string | null }[]>`
+    select (select md5(string_agg(id || xmin::text, ',' order by id)) from "Lead" where "boardId" = ${boardId}) as leads,
+      (select md5(string_agg(id || xmin::text, ',' order by id)) from "BoardStage" where "boardId" = ${boardId}) as stages`;
+  if (kept.v !== `${mark?.leads}|${mark?.stages}`) {
+    const now = await prisma.$queryRaw<{ id: string; v: string }[]>`select id, xmin::text as v from "Lead" where "boardId" = ${boardId}`;
+    // a stage renamed: every lead read again, its stage's name with it
+    const stagesV = mark?.stages ?? "";
+    const want = kept.stagesV === stagesV ? stale(kept.leads, now) : now.map((r) => r.id);
+    const [fresh, pics] = want.length
+      ? await Promise.all([
+          prisma.lead.findMany({ where: { id: { in: want } }, select: SHEET_LEAD }),
+          // each lead's picture: YouTube's is a link, kept as it is; a kept
+          // copy (an Instagram one) is fetched from its own address, once per
+          // browser (api/lead-picture), never sent with the list
+          prisma.$queryRaw<{ id: string; pic: string | null }[]>`SELECT id, CASE WHEN pic LIKE 'data:%' THEN 'v:' || left(md5(pic), 12) ELSE pic END AS pic FROM (SELECT id, coalesce(channel->'avatars'->>'youtube', channel->'avatars'->>'instagram', channel->>'avatar') AS pic FROM "Lead" WHERE id = ANY(${want}) AND channel IS NOT NULL) x`,
+        ])
+      : [[], []];
+    const picOf = new Map(pics.map((p) => [p.id, p.pic?.startsWith("v:") ? `/api/lead-picture/${p.id}?v=${p.pic.slice(2)}` : p.pic]));
+    kept.leads = refresh(kept.stagesV === stagesV ? kept.leads : undefined, now, new Map(fresh.map((l) => [l.id, { ...l, picture: picOf.get(l.id) ?? null }])));
+    kept.stagesV = stagesV;
+    kept.v = `${mark?.leads}|${mark?.stages}`;
+    kept.ids = new Map();
+  }
+  const whoseKey = JSON.stringify(whose);
+  let shown = kept.ids.get(whoseKey);
+  if (!shown) {
+    shown = (await prisma.lead.findMany({ where: { AND: [whose, { boardId }] }, orderBy: { createdAt: "desc" }, select: { id: true } })).map((l) => l.id);
+    kept.ids.set(whoseKey, shown);
+  }
+  sheetsRead.set(boardId, kept);
+  const leads = shown.flatMap((id) => kept.leads?.rows.get(id) ?? []);
+  // its market's outreach boards, one of which each lead is for (lib/leadMarkets)
+  const portal = await portalOf(board.teamId, board.slug);
   const of = (values: unknown, ids: string[]) => ids.flatMap((id) => {
     const v = (values as Record<string, unknown> | null)?.[id];
     return Array.isArray(v) ? v : [];
@@ -379,7 +465,7 @@ export async function loadSheet(boardId: string, whose: Whose): Promise<SheetDat
       editedByName: l.editedByName,
       editedAt: l.editedAt?.toISOString() ?? null,
       dead: l.stage.name === DEAD_STAGE,
-      picture: pictureOf.get(l.id) ?? null,
+      picture: l.picture,
       tags: tagsField ? ((l.values as Record<string, unknown> | null)?.[tagsField.id] as string[] | undefined)?.filter((t) => typeof t === "string") ?? [] : [],
   }));
   return {
