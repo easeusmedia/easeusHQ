@@ -1,11 +1,10 @@
-import { createHash } from "crypto";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DEVELOPER } from "@/lib/scope";
 import { portalOf } from "@/lib/leadMarkets";
 import { DEAD_STAGE, offersOf, SHEET_STAGE, TAGS, type OutreachBoard, type SheetData, type SheetLead } from "@/lib/leadSheet";
-import { dayOf, emailStarts, isDead, leadEmails, mailOpens, outreachStart, phaseKey, reachedByDay, reachOutDays, type Approval, type BoardData, type Contact, type FieldKind, type Mark, type Person, type Platform, type SpaceCard, type SpaceKind, readMarks, NO_CONTACT, uniqueSlug } from "@/lib/space";
+import { dayOf, emailStarts, isDead, leadEmails, mailOpens, outreachStart, reachedByDay, reachOutDays, type Approval, type BoardData, type Contact, type FieldKind, type Person, type Platform, type SpaceCard, type SpaceKind, readMarks, NO_CONTACT, uniqueSlug } from "@/lib/space";
 
 // Reading a department's pages for the server components that show them
 // (org/[slug] and org/[slug]/[...path]). Access is checked by the pages, and
@@ -66,14 +65,8 @@ export async function boardsOf(portalId: string) {
 
 // Everything a board shows: its stages, properties (with their tags) and
 // leads. The write-up and record load when a lead is opened.
-// A tracked email's key on the live line (scripts/realtime.ts sends its opens
-// as they change, under left(md5(id), 12)): never its id, which is in its
-// pixel's and links' addresses, as anyone with the public key hears the line
-const mailKey = (id: string) => createHash("md5").update(id).digest("hex").slice(0, 12);
 
 export async function loadBoard(boardId: string, whose: Whose): Promise<BoardData | null> {
-  // when it was read: a live change to an email's opens from before is in it already
-  const at = Date.now();
   const board = await prisma.space.findFirst({
     where: { id: boardId, kind: "board" },
     select: {
@@ -115,69 +108,54 @@ export async function loadBoard(boardId: string, whose: Whose): Promise<BoardDat
   });
   if (!board) return null;
   // Email, whatever its stage, from the sales inbox (whichever computer sent
-  // it) and the mail tracker: what went to each address since it was put on
-  // the lead (lib/space emailStarts), those emails' opens, and what they wrote
-  // back after (a person, not a bounce or an auto-reply) in a conversation we
-  // emailed them in: a fresh email of theirs isn't a reply (Abhishek, 26 Oct
-  // 2026). Emails from before aren't its outreach.
-  const leadAddresses = new Map(board.leads.map((l) => [l.id, leadEmails(l.values)]));
-  const all = [...new Set([...leadAddresses.values()].flat())];
-  const [sentTo, tracked, heard, aliases] = await Promise.all([
-    prisma.mailMessage.findMany({ where: { outgoing: true, to: { in: all } }, select: { to: true, from: true, at: true, threadId: true } }),
-    prisma.trackedMail.findMany({ where: { to: { in: all } }, select: { id: true, to: true, from: true, sentAt: true, opens: true, bouncedAt: true } }),
-    prisma.mailMessage.findMany({ where: { outgoing: false, auto: false, from: { in: all } }, select: { from: true, at: true, threadId: true }, orderBy: { at: "asc" } }),
+  // it) and the mail tracker: whether anything went to each address since it
+  // was put on the lead (lib/space emailStarts), from which address, and the
+  // tracked ones' opens (Day 2's version goes by them). One row per address,
+  // summed in the database: every email and every reply read on every board
+  // load was a fifth of the database's traffic, over Supabase's quota
+  // (Abhishek, 21 Dec 2026). Replies aren't looked for: the team marks them,
+  // moving a lead to Replied.
+  const leadAddresses = new Map(board.leads.map((l) => [l.id, [...new Set(leadEmails(l.values))]]));
+  const startsOf = new Map(board.leads.map((l) => [l.id, emailStarts(l.values, l.createdAt)]));
+  const pairs = new Map<string, number>();
+  for (const [id, mine] of leadAddresses) for (const a of mine) if (!pairs.has(`${a}|${startsOf.get(id)!.get(a)}`)) pairs.set(`${a}|${startsOf.get(id)!.get(a)}`, pairs.size + 1);
+  const addresses = [...pairs.keys()].map((k) => k.slice(0, k.lastIndexOf("|")));
+  const since = [...pairs.keys()].map((k) => new Date(Number(k.slice(k.lastIndexOf("|") + 1))).toISOString());
+  const [sendRows, aliases] = await Promise.all([
+    addresses.length
+      ? prisma.$queryRaw<{ i: bigint; from: string | null; last: Date; opens: number; bounced: boolean; tracked: boolean }[]>`
+          with s as (select * from unnest(${addresses}::text[], ${since}::timestamptz[]) with ordinality as s(a, st, i))
+          select i, (array_agg("from" order by at desc))[1] as "from", max(at) as last, sum(opens)::int as opens, bool_or(bounced) as bounced, bool_or(tracked) as tracked
+          from (
+            select s.i, t."from", t."sentAt" as at, t.opens, t."bouncedAt" is not null as bounced, true as tracked from "TrackedMail" t join s on t."to" = s.a and t."sentAt" >= s.st
+            union all
+            select s.i, m."from", m.at, 0, false, false from "MailMessage" m join s on m."to" = s.a and m.at >= s.st where m.outgoing
+          ) x group by i`
+      : Promise.resolve([]),
     // the addresses emails go out from, latest first: what "From" offers.
     // Grouped in the database: Prisma's `distinct` read every tracked email
     // to find them, on every board load
     prisma.$queryRaw<{ from: string }[]>`select "from" from "TrackedMail" group by "from" order by max("sentAt") desc limit 30`,
   ]);
+  const sendOf = new Map(sendRows.map((r) => [Number(r.i), r]));
   const contactFields = board.fields.filter((f) => f.kind === "contacts").map((f) => f.id);
   const contactsOf = (values: unknown) => contactFields.flatMap((id) => {
     const v = (values as Record<string, unknown> | null)?.[id];
     return Array.isArray(v) ? (v as Contact[]) : [];
   });
-  // each address's emails, once: a lead reads only its own addresses' rows,
-  // in the order the whole list had them, rather than every lead scanning
-  // every email on the board (4 Dec 2026, the server's time on big boards)
-  const byAddress = <T,>(rows: T[], key: (r: T) => string) => {
-    const m = new Map<string, { r: T; i: number }[]>();
-    rows.forEach((r, i) => {
-      const list = m.get(key(r));
-      if (list) list.push({ r, i });
-      else m.set(key(r), [{ r, i }]);
-    });
-    return (addresses: string[]) => addresses.flatMap((a) => m.get(a) ?? []).sort((a, b) => a.i - b.i).map((x) => x.r);
-  };
-  const sentToOf = byAddress(sentTo, (m) => m.to);
-  const trackedOf = byAddress(tracked, (t) => t.to);
-  const heardOf = byAddress(heard, (h) => h.from);
   const emailOf = (l: (typeof board.leads)[number]) => {
-    const mine = [...new Set(leadAddresses.get(l.id) ?? [])];
-    const starts = emailStarts(l.values, l.createdAt);
-    const counts = (address: string, at: Date) => mine.includes(address) && at.getTime() >= (starts.get(address) ?? Infinity);
-    const ours = sentToOf(mine).filter((m) => counts(m.to, m.at));
-    const out = ours.map((m) => m.at);
-    const mails = trackedOf(mine).filter((t) => counts(t.to, t.sentAt));
-    const theirs = heardOf(mine);
-    const first = [...out, ...mails.map((t) => t.sentAt)].sort((a, b) => +a - +b)[0] ?? null;
-    // theirs, in a conversation we wrote to that same address in
-    const answers = (h: (typeof heard)[number]) => counts(h.from, h.at) && !!first && h.at > first && ours.some((m) => m.threadId === h.threadId && m.to === h.from && m.at < h.at);
-    const reply = first && theirs.find(answers);
-    // the day it was on when the reply came: its last move before, else where it is
-    const moved = reply ? l.events.filter((e) => e.createdAt <= reply.at).pop()?.toStage : null;
-    const stage = board.stages.find((s) => (moved ? s.name === moved : s.id === l.stageId)) ?? board.stages.find((s) => s.id === l.stageId);
-    // who wrote back (each contact once, in the order they did): its name
-    // from the lead's contacts, else the address
-    const repliers = [...new Set(theirs.filter(answers).map((h) => h.from))];
+    const mine = leadAddresses.get(l.id) ?? [];
+    const starts = startsOf.get(l.id)!;
+    const sends = mine.flatMap((a) => {
+      const r = sendOf.get(pairs.get(`${a}|${starts.get(a)}`) ?? 0);
+      return r ? [{ a, ...r }] : [];
+    });
     const nameOf = (address: string) => contactsOf(l.values).find((c) => c.channels?.some((ch) => ch.value?.trim().toLowerCase() === address))?.name?.trim() || address;
     // where each person's emails went out from (Abhishek, 10 Nov 2026): set by
     // hand, else the address the latest one to them was sent from, as the
     // mail tracker and the sales inbox saw it
     const set = (l.sentFrom ?? {}) as Record<string, string>;
-    const latestFrom = (to: string[]) =>
-      [...mails.map((t) => ({ to: t.to, from: t.from, at: t.sentAt })), ...ours.map((m) => ({ to: m.to, from: m.from, at: m.at }))]
-        .filter((m) => to.includes(m.to) && m.from)
-        .sort((a, b) => +b.at - +a.at)[0]?.from ?? null;
+    const latestFrom = (to: string[]) => sends.filter((x) => to.includes(x.a) && x.from).sort((a, b) => +b.last - +a.last)[0]?.from ?? null;
     const people = contactsOf(l.values);
     const sentFrom = Object.fromEntries(
       [...people.map((c) => [c.id, (c.channels ?? []).filter((ch) => ch.kind === "email").map((ch) => ch.value.trim().toLowerCase())] as const), [NO_CONTACT, mine] as const].flatMap(([key, to]) => {
@@ -185,20 +163,10 @@ export async function loadBoard(boardId: string, whose: Whose): Promise<BoardDat
         return email ? [[key, { email, auto: !set[key] }]] : [];
       }),
     );
-    // its tracked emails: the opens (lib/space mailOpens), and what an open
-    // page needs to take the next ones live (liveEmail)
-    const sends = mails.map((t) => ({ k: mailKey(t.id), to: t.to, by: nameOf(t.to), opens: t.opens, bounced: !!t.bouncedAt }));
-    return {
-      sent: !!first,
-      sentFrom,
-      email: {
-        sent: !!first,
-        tracked: mails.length > 0,
-        ...mailOpens(sends, !!reply),
-        replied: reply && stage ? { ...({ day: phaseKey(stage), at: reply.at.toISOString() } satisfies Mark), by: repliers.map(nameOf).join(", "), address: repliers.join(", ") } : null,
-        ...(sends.length ? { mails: sends, at } : {}),
-      },
-    };
+    // its tracked emails' opens, by address (lib/space mailOpens)
+    const tracked = sends.filter((x) => x.tracked).map((x) => ({ k: "", to: x.a, by: nameOf(x.a), opens: x.opens, bounced: x.bounced }));
+    const sent = sends.length > 0;
+    return { sent, sentFrom, email: { sent, tracked: tracked.length > 0, ...mailOpens(tracked, false), replied: null } };
   };
   const messages = board.stages.flatMap((s) => s.messages.map((m) => ({ ...m, stageId: s.id })));
   // reached out: it has been in Ready to reach out, a day, or a stage after
