@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { currentProjects } from "@/lib/currentProjects";
 import { prisma } from "@/lib/prisma";
 import { LIVE_TASK, LIVE_WORK_TASK } from "@/lib/workflow";
 import { assigneeWhere, isFounder, isLead, peopleWhere, visibleTagWhere, type Viewer } from "@/lib/scope";
@@ -59,14 +60,7 @@ export async function loadWork(viewer: Viewer, scope: WorkScope, { withQueue }: 
   const where = scope === "mine" ? { OR: [{ assignedToId: viewer.id }, { shares: { some: { userId: viewer.id } } }] } : assigneeWhere(viewer);
 
   const [projects, workTasks, queueTasks, taskTags, assignable] = await Promise.all([
-    prisma.project.findMany({
-      where: { client: { status: "current" } },
-      // only what a task form's project list shows
-      select: { id: true, name: true, type: true, client: { select: PUBLIC_CLIENT_SELECT } },
-      // newest first within each client: a task form lists a client's
-      // latest few projects and searches for the rest
-      orderBy: [{ client: { name: "asc" } }, { createdAt: "desc" }],
-    }),
+    currentProjects(),
     prisma.workTask.findMany({
       // finished work belongs to History, not to a board
       where: { AND: [where, LIVE_WORK_TASK] },

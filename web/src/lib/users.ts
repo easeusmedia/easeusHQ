@@ -21,28 +21,32 @@ import { isFounder } from "./scope";
 // stored picture — these rows go to the browser on every refresh, and the
 // picture isn't even read from the database (lib/pictureVersions.ts).
 export const getAllUsers = cache(async () => {
-  const [users, photos] = await Promise.all([
-    prisma.user.findMany({
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        lastSeenAt: true,
-        teamId: true,
-        jobTitleId: true,
-        // the title everyone sees
-        position: true,
-        // their own look: dark or mist
-        theme: true,
-        employment: true,
-      },
-      orderBy: { name: "asc" },
-    }),
-    photoVersions(),
-  ]);
-  return users.map((u) => ({ ...u, avatarUrl: photoSrcAt(u.id, photos.get(u.id)) }));
+  const [people, seen, photos] = await Promise.all([team(), prisma.user.findMany({ select: { id: true, lastSeenAt: true } }), photoVersions()]);
+  const lastSeen = new Map(seen.map((u) => [u.id, u.lastSeenAt]));
+  return people.map((u) => ({ ...u, lastSeenAt: lastSeen.get(u.id) ?? u.lastSeenAt, avatarUrl: photoSrcAt(u.id, photos.get(u.id)) }));
 });
+
+// Everyone but when they were last seen, kept by this server and read again
+// only when someone's name, role, title, look or employment changed: the
+// list went out of the database on every page (Abhishek, 21 Dec 2026:
+// Supabase's free 5 GB a month). When each was last seen changes all day, so
+// that alone is read every time, above.
+const USER_ROW = { id: true, name: true, email: true, role: true, lastSeenAt: true, teamId: true, jobTitleId: true, position: true, theme: true, employment: true } as const;
+let kept: { v: string; rows: Awaited<ReturnType<typeof readTeam>> } | null = null;
+const readTeam = () =>
+  prisma.user.findMany({
+    // the title everyone sees (position); their own look, dark or mist (theme)
+    select: USER_ROW,
+    orderBy: { name: "asc" },
+  });
+async function team() {
+  const [mark] = await prisma.$queryRaw<{ v: string | null }[]>`
+    select md5(string_agg(concat_ws('|', id, name, email, role::text, coalesce("teamId", '-'), coalesce("jobTitleId", '-'), coalesce(position, '-'), coalesce(theme, '-'), employment::text), ',' order by id)) as v from "User"`;
+  if (kept?.v === mark?.v) return kept.rows;
+  const rows = await readTeam();
+  kept = { v: mark?.v ?? "", rows };
+  return rows;
+}
 
 // Who's still here. A former employee keeps their history — the work they
 // finished, tasks still on them, their name in an activity trail — but stops

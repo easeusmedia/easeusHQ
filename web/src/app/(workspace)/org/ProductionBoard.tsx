@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { currentProjects } from "@/lib/currentProjects";
 import { prisma } from "@/lib/prisma";
 import { getAllUsers, onStaff } from "@/lib/users";
 import { isAbhishekOrAdmin } from "@/lib/actingUser";
@@ -23,14 +24,7 @@ export async function ProductionBoard({ scope, id, name }: { scope?: string; id:
     getAllUsers(),
     // a new task can be for any current client, an editor's too (Abhishek,
     // 13 Nov 2026); their Clients section still shows only theirs
-    prisma.project.findMany({
-      where: { client: { status: "current" } },
-      // only what a task form's project list shows
-      select: { id: true, name: true, type: true, client: { select: PUBLIC_CLIENT_SELECT } },
-      // newest first within each client: a task form lists a client's
-      // latest few projects and searches for the rest
-      orderBy: [{ client: { name: "asc" } }, { createdAt: "desc" }],
-    }),
+    currentProjects(),
     // the Production queues: video and design work this person may see,
     // whoever it's on, so the board shows who's editing what. Only
     // Production's own work (Abhishek, 20 Oct 2026): another department's
